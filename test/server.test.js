@@ -5,6 +5,8 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
+import AIDetector from "avoid-ai-writing-detector";
+import { mapHighlightsToOriginalText } from "../src/highlights.js";
 import { createServer } from "../src/server.js";
 
 const require = createRequire(import.meta.url);
@@ -223,10 +225,13 @@ test("audit_text highlight offsets map back to original input across preprocessi
     "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem to facilitate impactful outcomes";
   const flaggedWithSmartQuoteEnd =
     "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem, saying “hello.”";
+  const flaggedWithBareCrQuoteEnd =
+    "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem, saying \"hello\rworld.\"";
   const flaggedWithInnerSmartQuotes =
     "This comprehensive and robust solution uses “smart quotes” to seamlessly leverage a holistic ecosystem.";
   const flaggedWithHomoglyphs =
     "This c\u043Emprehensive and r\u043Ebust solution will se\u0430mlessly leverage a h\u043Elistic ec\u043Esystem.";
+  const flaggedEndingWithEmoji = `${flaggedNoPeriod} 😀`;
 
   const cases = [
     {
@@ -244,6 +249,24 @@ test("audit_text highlight offsets map back to original input across preprocessi
     {
       name: "bare-CR blockquotes before flagged sentence",
       text: `> First quoted line here.\r> Second quoted line here.\r${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "mixed CRLF and LF blockquotes before flagged sentence",
+      text: `> First quoted line here.\r\n> Second quoted line here.\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "mixed bare-CR and LF blockquotes before flagged sentence",
+      text: `> First quoted line here.\r> Second quoted line here.\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "mixed CRLF and bare-CR blockquotes before flagged sentence",
+      text: `> First quoted line here.\r\n> Second quoted line here.\r${FLAGGED_SENTENCE}`,
       expected: FLAGGED_SENTENCE,
       quotedLines: 2,
     },
@@ -313,6 +336,16 @@ test("audit_text highlight offsets map back to original input across preprocessi
       expected: FLAGGED_SENTENCE,
     },
     {
+      name: "bare-CR inside roleplay marker before flagged sentence",
+      text: `Plain opening sentence. *smiles\rwarmly* ${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "bare-CR inside straight-quoted phrase at end of flagged sentence",
+      text: `${flaggedWithBareCrQuoteEnd} Another plain sentence follows.`,
+      expected: flaggedWithBareCrQuoteEnd,
+    },
+    {
       name: "ignore region before flagged sentence",
       text: `<!-- avoid-ai-writing:ignore-start -->\nIgnored comprehensive ecosystem.\n<!-- avoid-ai-writing:ignore-end -->\n${FLAGGED_SENTENCE}`,
       expected: FLAGGED_SENTENCE,
@@ -326,6 +359,11 @@ test("audit_text highlight offsets map back to original input across preprocessi
       name: "homoglyphs and surrogate-pair emoji before flagged sentence",
       text: `Plain 😀 opening sentence.\r\n${flaggedWithHomoglyphs}`,
       expected: flaggedWithHomoglyphs,
+    },
+    {
+      name: "flagged sentence ending with surrogate-pair emoji",
+      text: `  ${flaggedEndingWithEmoji}   \n`,
+      expected: flaggedEndingWithEmoji,
     },
     {
       name: "combined ignore region, blockquotes, smart quotes, CRLF, roleplay, and zero-width chars",
@@ -358,6 +396,7 @@ test("audit_text highlight offsets map back to original input across preprocessi
       expected,
       `${name}: slice [${highlight.start}, ${highlight.end}) did not match original sentence`,
     );
+    assert.ok(highlight.end <= text.length, `${name}: highlight.end exceeded input length`);
     if (quotedLines !== undefined) {
       assert.equal(statistics.quoted_lines_ignored, quotedLines, `${name}: quoted_lines_ignored`);
     }
@@ -412,4 +451,38 @@ test("audit_text reports quoted_lines_ignored even when the remaining text is to
   assert.equal(result.structuredContent.unscored_reason, "too_short");
   assert.equal(result.structuredContent.statistics.quoted_lines_ignored, 2);
   assert.deepEqual(result.structuredContent.highlights, []);
+});
+
+test("mapHighlightsToOriginalText does not gate ignore or quote masking on detector stats", () => {
+  const withIgnoreRegion =
+    "<!-- avoid-ai-writing:ignore-start -->\n" +
+    "Ignored comprehensive ecosystem.\n" +
+    "<!-- avoid-ai-writing:ignore-end -->\n" +
+    FLAGGED_SENTENCE;
+  const ignoreResult = AIDetector.analyzeText(withIgnoreRegion, { contextMode: "general" });
+  const mappedIgnore = mapHighlightsToOriginalText(
+    ignoreResult.highlight_sentence_for_ai,
+    withIgnoreRegion,
+    { ignoredRegions: 0, maskedQuotes: 0 },
+  );
+  assert.equal(mappedIgnore.length, 1);
+  assert.equal(
+    withIgnoreRegion.slice(mappedIgnore[0].start, mappedIgnore[0].end),
+    FLAGGED_SENTENCE,
+  );
+
+  const flaggedWithStraightQuoteEnd =
+    'This comprehensive and robust solution will seamlessly leverage a holistic ecosystem, saying "hello."';
+  const withStraightQuoteEnd = `${flaggedWithStraightQuoteEnd} Another plain sentence follows.`;
+  const quoteResult = AIDetector.analyzeText(withStraightQuoteEnd, { contextMode: "general" });
+  const mappedQuote = mapHighlightsToOriginalText(
+    quoteResult.highlight_sentence_for_ai,
+    withStraightQuoteEnd,
+    { ignoredRegions: 0, maskedQuotes: 0 },
+  );
+  assert.equal(mappedQuote.length, 1);
+  assert.equal(
+    withStraightQuoteEnd.slice(mappedQuote[0].start, mappedQuote[0].end),
+    flaggedWithStraightQuoteEnd,
+  );
 });

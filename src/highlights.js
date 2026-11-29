@@ -217,6 +217,10 @@ function appendMapRange(target, source, start, end) {
   }
 }
 
+// Mirrors detector/patterns.js stripBlockquotes verbatim: splits on /\r?\n/
+// and blanks bare-CR blockquote segments in place rather than converting bare
+// \r into \n, so downstream QUOTED_SPAN_RE and ROLEPLAY_MARKER_RE (which stop
+// at \n but allow \r) stay in sync with the detector.
 function stripBlockquotes(text, sourceMap) {
   const rawLines = text.split(/\r?\n/);
   const stripIndexes = new Set();
@@ -266,6 +270,9 @@ function stripBlockquotes(text, sourceMap) {
 
 function maskQuotedSpans(text, sourceMap) {
   const closingToOpeningQuote = new Map();
+  if (!text.includes('"') && !text.includes("“")) {
+    return { text, closingToOpeningQuote };
+  }
   const masked = text.replace(QUOTED_SPAN_RE, (span, offset) => {
     if (span.length === 2 || [...span].length > 302) return span;
     closingToOpeningQuote.set(sourceMap[offset + span.length - 1], sourceMap[offset]);
@@ -274,14 +281,11 @@ function maskQuotedSpans(text, sourceMap) {
   return { text: masked, closingToOpeningQuote };
 }
 
-function preprocessPlainText(originalText, stats = {}) {
+function preprocessPlainText(originalText) {
   const initialMap = Array.from({ length: originalText.length }, (_, index) => index);
-  const afterIgnore = stats.ignoredRegions === 0 ? originalText : maskIgnoreRegions(originalText);
+  const afterIgnore = maskIgnoreRegions(originalText);
   const afterBlockquotes = stripBlockquotes(afterIgnore, initialMap);
-  const afterQuotes =
-    stats.maskedQuotes === 0
-      ? { text: afterBlockquotes.text, closingToOpeningQuote: new Map() }
-      : maskQuotedSpans(afterBlockquotes.text, afterBlockquotes.sourceMap);
+  const afterQuotes = maskQuotedSpans(afterBlockquotes.text, afterBlockquotes.sourceMap);
   const afterNorm = AIDetector.normalizeText(afterQuotes.text, afterBlockquotes.sourceMap);
   return {
     text: afterNorm.text,
@@ -317,12 +321,11 @@ function hasUnclosedSmartQuote(preprocessed, pStart, pEnd) {
   return lastOpen > lastClose;
 }
 
-export function mapHighlightsToOriginalText(highlights, originalText, stats = {}) {
+export function mapHighlightsToOriginalText(highlights, originalText) {
   if (highlights.length === 0) return [];
 
   const { text: preprocessed, sourceMap, closingToOpeningQuote } = preprocessPlainText(
     originalText,
-    stats,
   );
 
   return highlights.map((highlight) => {

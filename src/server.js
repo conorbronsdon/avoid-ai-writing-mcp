@@ -130,7 +130,6 @@ function auditResult(result, requestedContext, originalText) {
   const mappedHighlights = mapHighlightsToOriginalText(
     result.highlight_sentence_for_ai.slice(0, MAX_HIGHLIGHTS),
     originalText,
-    result.stats,
   );
 
   return {
