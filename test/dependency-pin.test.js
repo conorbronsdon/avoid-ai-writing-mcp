@@ -41,6 +41,8 @@ function npmEntry() {
   assert.equal(entry.directory, "/", "the npm entry must cover the root package.json");
   assert.equal(entry.directories, undefined);
   assert.equal(entry["target-branch"], undefined, "a target-branch entry does not drive security updates");
+  // A multi-ecosystem group would run this entry on the group's schedule.
+  assert.equal(entry["multi-ecosystem-group"], undefined);
   return entry;
 }
 

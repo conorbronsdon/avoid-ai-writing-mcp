@@ -20,9 +20,11 @@ arrive as one bump to the later one (configured in
 The tests assert exact scores and findings, so a detector rule change can turn
 them red. Then the expected values need a look, not just an update.
 
-Merging that pull request publishes nothing: the package version is unchanged,
-so the Publish workflow finds it already on npm and skips publishing (it only
-creates the GitHub release if that is missing). To ship the new
+Merging that pull request publishes nothing: the package version is unchanged.
+If that version is on npm, the Publish workflow skips publishing (it only
+creates the GitHub release if that is missing). If it is not, because an earlier
+release run failed, the check fails instead of publishing it with the new
+detector (see **check** below). To ship the new
 detector, open a release pull request as below. Several detector bumps can go
 out in one release.
 
@@ -32,9 +34,11 @@ dependency is missing from the Dependabot ignore list. If no pull request appear
 within a day of a detector release, first merge or close any older detector
 bump still open (it holds the one version-update slot), then open **Insights >
 Dependency graph > Dependabot > Recent update jobs** to read the logs, or select
-**Check for updates** there. When a Dependabot pull request stays open for 90 days with no
-maintainer activity, Dependabot pauses all its updates, security updates
-included, so merge or close each one.
+**Check for updates** there. Dependabot pauses all its updates, security updates included,
+when one of its pull requests has been open for 90 days and nobody has merged or
+closed a Dependabot pull request, edited `dependabot.yml`, run a manual check, or
+used an `@dependabot` command in that time. Merging or closing each bump avoids
+that.
 
 ## Preflight (in the release pull request)
 
@@ -71,7 +75,9 @@ run only on `main`:
    A push publishes only a version it changed: if the version is unpublished but
    the push left it as it was (for example a detector bump merged after a failed
    release run), the run fails rather than publish different contents under that
-   version. Check what `main` holds, then publish it with a dispatch.
+   version. Check what `main` holds, then publish it with a dispatch, which
+   publishes the current tip of `main`. To publish the commit that bumped the
+   version instead, re-run that push's failed run.
 2. **verify** (only for an unpublished version) runs `npm ci`, `npm test` and a
    runtime dependency audit. It has no write permission and no OIDC token.
 3. **publish** runs `npm publish --provenance --access public` without installing
@@ -82,8 +88,9 @@ run only on `main`:
    of guessing when npm errors or that commit is not on `main`, and it refuses a
    stray `vX.Y.Z` tag that points anywhere else.
 
-GitHub keeps only the newest pending run in the `publish` concurrency group, so
-after several quick version bumps, check that each version published.
+The `publish` concurrency group queues every pending run (`queue: max`) and
+runs them in order, so a version bump merged while another run is going still
+publishes. After several quick version bumps, check that each version published.
 
 ## Verify
 
