@@ -10,6 +10,29 @@ restricted to `main`, anyone who can push a branch here can publish from it.
 npm package versions are immutable, so complete the preflight before merging a
 version bump.
 
+## Detector updates
+
+Dependabot checks npm every day for a new `avoid-ai-writing-detector` and opens
+one pull request that moves the exact pin in `package.json` and
+`package-lock.json` (configured in
+[`.github/dependabot.yml`](.github/dependabot.yml)). The Test workflow runs on it.
+The tests assert exact scores and findings, so a detector rule change can turn
+them red. Then the expected values need a look, not just an update.
+
+Merging that pull request publishes nothing: the package version is unchanged,
+so the Publish workflow finds it already on npm and stops. To ship the new
+detector, open a release pull request as below. Several detector bumps can go
+out in one release.
+
+Version updates are on for the detector only. Every other dependency gets
+security updates only, and `test/dependency-pin.test.js` fails when a new direct
+dependency is missing from the Dependabot ignore list. If no pull request appears
+within a day of a detector release, open **Insights > Dependency graph >
+Dependabot > Recent update jobs** to read the logs, or select **Check for
+updates** there. When a Dependabot pull request stays open for 90 days with no
+maintainer activity, Dependabot pauses all its updates, security updates
+included, so merge or close each one.
+
 ## Preflight (in the release pull request)
 
 1. Set the new version in `package.json` and `package-lock.json`.
