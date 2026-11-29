@@ -43,5 +43,8 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
   }
 }

@@ -1,0 +1,58 @@
+name: Test
+
+# Tests every pull request, including Dependabot's detector bumps. Read-only: no
+# secrets, no write permission, no OIDC token. Publishing stays in publish.yml.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # package.json engines: node >=20. publish.yml verifies on 24.
+        node-version: [20, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+  # Separate from `test`, so a new advisory in an unrelated transitive dependency
+  # shows as its own failure instead of hiding the detector test result. Same
+  # threshold as publish.yml, which blocks a release on it. Audits the committed
+  # lockfile without installing, so no dependency script runs first.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Audit runtime dependencies
+        run: npm audit --package-lock-only --omit=dev --audit-level=high

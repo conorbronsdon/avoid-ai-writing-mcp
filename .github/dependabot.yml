@@ -1,14 +1,56 @@
-# Maintenance mode: version-update PRs are off (limit 0). Security updates still arrive
-# through Dependabot security updates, enabled in repository settings.
+# Maintenance mode: version updates run for avoid-ai-writing-detector only, so the
+# server follows each detector release. Every other dependency gets security
+# updates only (Dependabot security updates, enabled in repository settings).
 version: 2
 updates:
-  # npm security updates arrive as one grouped PR (minor and patch). Major bumps stay
-  # separate so they get a deliberate look. Version updates stay off (limit 0).
   - package-ecosystem: npm
     directory: "/"
+    # Every day, weekends included (`daily` skips weekends). Dependabot runs this
+    # check; it is not a scheduled workflow in this repository.
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
+      interval: cron
+      cronjob: "0 12 * * *"
+    # One open detector bump at a time. Each check proposes the newest detector on
+    # npm, so two releases between checks arrive as one bump to the later version.
+    # A newer release normally supersedes the open bump; if a stale one stays
+    # open, it holds the slot until it is merged or closed (see RELEASING.md).
+    # Security pull requests have their own fixed limit, so this does not hold
+    # them back.
+    open-pull-requests-limit: 1
+    # Keep the exact pin exact (3.39.1 becomes 3.40.0): an exact pin never admits
+    # the new version, so it is raised in place. A range that already admits a
+    # security fix (^1.30.0) is left alone, and only the lockfile moves, as
+    # before. Set explicitly so neither depends on how `auto` classifies this
+    # package (it is published to npm, so `auto` treats it as a library).
+    # test/dependency-pin.test.js fails if a bump lands as anything but x.y.z.
+    versioning-strategy: increase-if-necessary
+    # Version updates stay off for every other direct dependency. Keep each entry
+    # to `update-types` only: an ignore without `update-types`, or one with
+    # `versions`, also blocks security updates for that dependency.
+    # test/dependency-pin.test.js fails when a direct dependency is missing here.
+    ignore:
+      - dependency-name: "@modelcontextprotocol/sdk"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "zod"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "yaml"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+    # By default Dependabot waits 3 days after a release before a version update.
+    # The detector is this project's own upstream, so take it once npm has it.
+    cooldown:
+      exclude:
+        - avoid-ai-writing-detector
+    # npm security updates arrive as one grouped PR (minor and patch). Major bumps
+    # stay separate so they get a deliberate look.
     groups:
       npm-security:
         applies-to: security-updates

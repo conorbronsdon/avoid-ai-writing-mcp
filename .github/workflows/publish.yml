@@ -21,12 +21,16 @@ on:
   workflow_dispatch:
 
 # Serialize publishes: each job checks a target, then writes it; overlapping runs
-# could both see "missing". Never cancel a run mid-publish. GitHub keeps only the
-# newest pending run in a group, so after several quick version bumps, dispatch
-# again for any version that did not publish. The group is per ref, so a dispatch
-# from another branch (which skips every job) never displaces a pending main run.
+# could both see "missing". Never cancel a run mid-publish. `queue: max` keeps
+# every pending run (by default GitHub keeps only the newest), so a version bump
+# queued behind a running publish is not replaced by a later push: a Dependabot
+# detector merge right after a release would otherwise cancel the release run and
+# then, finding the version unchanged by its own push, refuse to publish it. The
+# group is per ref, so a dispatch from another branch (which skips every job)
+# never holds up a main run.
 concurrency:
   group: publish-${{ github.ref }}
+  queue: max
   cancel-in-progress: false
 
 permissions:
@@ -43,6 +47,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Full history, so a push can be compared with the commit before it.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -51,6 +57,9 @@ jobs:
 
       - name: Check if package.json version is already published
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           LOCAL_VERSION="$(node -p "require('./package.json').version")"
           PKG_NAME="$(node -p "require('./package.json').name")"
@@ -72,6 +81,24 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "$PKG_NAME@$LOCAL_VERSION is already on npm; nothing to publish."
           elif grep -q 'code E404' "$ERR"; then
+            # A push publishes only the version it bumped. Without this, a
+            # dependency-only merge (such as a Dependabot detector bump) after an
+            # earlier release run failed would publish that unpublished version
+            # with different contents. Publishing it on purpose is a dispatch.
+            if [ "$EVENT_NAME" = "push" ]; then
+              BEFORE_PKG="$RUNNER_TEMP/before-package.json"
+              if ! [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+                 ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null ||
+                 ! git show "$BEFORE_SHA:package.json" > "$BEFORE_PKG" ||
+                 ! BEFORE_VERSION="$(node -p "require(process.argv[1]).version" "$BEFORE_PKG")"; then
+                echo "::error::Could not read package.json at the commit before this push ('$BEFORE_SHA'). Not publishing $PKG_NAME@$LOCAL_VERSION from it; to publish it, run: gh workflow run publish.yml --ref main"
+                exit 1
+              fi
+              if [ "$BEFORE_VERSION" = "$LOCAL_VERSION" ]; then
+                echo "::error::This push did not change the version, and $PKG_NAME@$LOCAL_VERSION is not on npm (an earlier release run likely failed). Not publishing it with this push's contents. Re-run the failed run of the push that bumped it, or check what main now holds and publish its tip deliberately: gh workflow run publish.yml --ref main"
+                exit 1
+              fi
+            fi
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "$PKG_NAME@$LOCAL_VERSION is not on npm; publishing."
           else
