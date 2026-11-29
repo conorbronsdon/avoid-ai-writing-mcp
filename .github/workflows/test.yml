@@ -40,7 +40,8 @@ jobs:
 
   # Separate from `test`, so a new advisory in an unrelated transitive dependency
   # shows as its own failure instead of hiding the detector test result. Same
-  # threshold as publish.yml, which blocks a release on it.
+  # threshold as publish.yml, which blocks a release on it. Audits the committed
+  # lockfile without installing, so no dependency script runs first.
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -53,8 +54,5 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install dependencies
-        run: npm ci
-
       - name: Audit runtime dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --package-lock-only --omit=dev --audit-level=high

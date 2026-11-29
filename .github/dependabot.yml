@@ -10,13 +10,16 @@ updates:
     schedule:
       interval: cron
       cronjob: "0 12 * * *"
-    # One open detector bump at a time; a newer detector release replaces it.
+    # One open detector bump at a time. Each check proposes the newest detector on
+    # npm, so a newer release replaces the open bump, and two releases between
+    # checks arrive as one bump to the later version.
     # Security pull requests have their own fixed limit, so this does not hold
     # them back.
     open-pull-requests-limit: 1
-    # Keep the exact pin exact (3.39.1 becomes 3.40.0). This package is published
-    # to npm, so the default (`auto`) would treat it as a library and widen the
-    # requirement instead. test/dependency-pin.test.js fails on anything else.
+    # Keep the exact pin exact (3.39.1 becomes 3.40.0). Set explicitly so the pin
+    # does not depend on how `auto` classifies this package (it is published to
+    # npm, so `auto` treats it as a library). test/dependency-pin.test.js fails if
+    # a bump ever lands as anything but a bare x.y.z.
     versioning-strategy: increase
     # Version updates stay off for every other direct dependency. Keep each entry
     # to `update-types` only: an ignore without `update-types`, or one with
@@ -29,6 +32,11 @@ updates:
           - version-update:semver-minor
           - version-update:semver-patch
       - dependency-name: "zod"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "yaml"
         update-types:
           - version-update:semver-major
           - version-update:semver-minor

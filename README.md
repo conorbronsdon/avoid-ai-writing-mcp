@@ -6,9 +6,9 @@ A local, deterministic MCP server for auditing prose with the published
 [`avoid-ai-writing-detector`](https://www.npmjs.com/package/avoid-ai-writing-detector).
 Each release pins one exact detector version (the
 `avoid-ai-writing-detector` entry in `package.json` `dependencies`), so scores
-can differ from the newest detector CLI on the same text. Dependabot opens a
-pull request for each new detector release; it reaches npm with the next
-release of this package.
+can differ from the newest detector CLI on the same text. Dependabot checks
+daily and opens a pull request that moves the pin to the newest detector; the
+new detector reaches npm with the next release of this package.
 
 It exposes two read-only tools:
 
