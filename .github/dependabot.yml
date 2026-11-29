@@ -17,11 +17,13 @@ updates:
     # Security pull requests have their own fixed limit, so this does not hold
     # them back.
     open-pull-requests-limit: 1
-    # Keep the exact pin exact (3.39.1 becomes 3.40.0). Set explicitly so the pin
-    # does not depend on how `auto` classifies this package (it is published to
-    # npm, so `auto` treats it as a library). test/dependency-pin.test.js fails if
-    # a bump ever lands as anything but a bare x.y.z.
-    versioning-strategy: increase
+    # Keep the exact pin exact (3.39.1 becomes 3.40.0): an exact pin never admits
+    # the new version, so it is raised in place. A range that already admits a
+    # security fix (^1.30.0) is left alone, and only the lockfile moves, as
+    # before. Set explicitly so neither depends on how `auto` classifies this
+    # package (it is published to npm, so `auto` treats it as a library).
+    # test/dependency-pin.test.js fails if a bump lands as anything but x.y.z.
+    versioning-strategy: increase-if-necessary
     # Version updates stay off for every other direct dependency. Keep each entry
     # to `update-types` only: an ignore without `update-types`, or one with
     # `versions`, also blocks security updates for that dependency.

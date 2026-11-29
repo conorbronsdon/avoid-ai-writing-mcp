@@ -66,7 +66,7 @@ test("the installed detector is the pinned version", () => {
 test("Dependabot checks daily, keeps the pin exact and skips the detector cooldown", () => {
   const entry = npmEntry();
   assert.deepEqual(entry.schedule, { interval: "cron", cronjob: "0 12 * * *" });
-  assert.equal(entry["versioning-strategy"], "increase");
+  assert.equal(entry["versioning-strategy"], "increase-if-necessary");
   assert.ok(Number.isInteger(entry["open-pull-requests-limit"]) && entry["open-pull-requests-limit"] > 0);
   assert.deepEqual(entry.cooldown, { exclude: [DETECTOR] });
   // `allow` also filters security updates, so a detector-only allow list would
