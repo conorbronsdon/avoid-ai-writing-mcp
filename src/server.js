@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createRequire } from "node:module";
 import AIDetector from "avoid-ai-writing-detector";
 import * as z from "zod/v4";
+import { mapHighlightsToOriginalText } from "./highlights.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json");
@@ -52,8 +53,12 @@ const issueSchema = z.object({
 const highlightSchema = z.object({
   start_sentence: z.number().int().nonnegative(),
   end_sentence: z.number().int().nonnegative(),
-  start: z.number().int().nonnegative(),
-  end: z.number().int().nonnegative(),
+  start: z.number().int().nonnegative().describe(
+    "Inclusive UTF-16 code-unit start offset into the caller's original input text.",
+  ),
+  end: z.number().int().nonnegative().describe(
+    "Exclusive UTF-16 code-unit end offset into the caller's original input text.",
+  ),
   hit_count: z.number().int().nonnegative(),
   score: z.number().min(0).max(1),
 });
@@ -119,9 +124,14 @@ function suggestionText(suggestion) {
   return typeof suggestion === "string" ? suggestion : null;
 }
 
-function auditResult(result, requestedContext) {
+function auditResult(result, requestedContext, originalText) {
   const score = scoreResult(result, requestedContext);
   const normalization = result.stats.normalization ?? {};
+  const mappedHighlights = mapHighlightsToOriginalText(
+    result.highlight_sentence_for_ai.slice(0, MAX_HIGHLIGHTS),
+    originalText,
+    result.stats,
+  );
 
   return {
     ...score,
@@ -143,7 +153,7 @@ function auditResult(result, requestedContext) {
         roleplay: normalization.roleplay ?? 0,
       },
     },
-    highlights: result.highlight_sentence_for_ai.slice(0, MAX_HIGHLIGHTS).map((highlight) => ({
+    highlights: mappedHighlights.map((highlight) => ({
       start_sentence: highlight.startSentence,
       end_sentence: highlight.endSentence,
       start: highlight.start,
@@ -202,7 +212,7 @@ export function createServer() {
     },
     async ({ text, context }) => {
       const result = AIDetector.analyzeText(text, { contextMode: context });
-      return asToolResult(auditResult(result, context));
+      return asToolResult(auditResult(result, context, text));
     },
   );
 
