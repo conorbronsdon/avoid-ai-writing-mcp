@@ -29,9 +29,10 @@ out in one release.
 Version updates are on for the detector only. Every other dependency gets
 security updates only, and `test/dependency-pin.test.js` fails when a new direct
 dependency is missing from the Dependabot ignore list. If no pull request appears
-within a day of a detector release, open **Insights > Dependency graph >
-Dependabot > Recent update jobs** to read the logs, or select **Check for
-updates** there. When a Dependabot pull request stays open for 90 days with no
+within a day of a detector release, first merge or close any older detector
+bump still open (it holds the one version-update slot), then open **Insights >
+Dependency graph > Dependabot > Recent update jobs** to read the logs, or select
+**Check for updates** there. When a Dependabot pull request stays open for 90 days with no
 maintainer activity, Dependabot pauses all its updates, security updates
 included, so merge or close each one.
 
@@ -67,6 +68,10 @@ run only on `main`:
 1. **check** fails if `package.json` and `package-lock.json` disagree on the
    version. It then asks npm whether this exact version is published. Only npm's
    `E404` counts as unpublished; any other error fails the run instead of guessing.
+   A push publishes only a version it changed: if the version is unpublished but
+   the push left it as it was (for example a detector bump merged after a failed
+   release run), the run fails rather than publish different contents under that
+   version. Check what `main` holds, then publish it with a dispatch.
 2. **verify** (only for an unpublished version) runs `npm ci`, `npm test` and a
    runtime dependency audit. It has no write permission and no OIDC token.
 3. **publish** runs `npm publish --provenance --access public` without installing

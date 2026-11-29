@@ -11,8 +11,9 @@ updates:
       interval: cron
       cronjob: "0 12 * * *"
     # One open detector bump at a time. Each check proposes the newest detector on
-    # npm, so a newer release replaces the open bump, and two releases between
-    # checks arrive as one bump to the later version.
+    # npm, so two releases between checks arrive as one bump to the later version.
+    # A newer release normally supersedes the open bump; if a stale one stays
+    # open, it holds the slot until it is merged or closed (see RELEASING.md).
     # Security pull requests have their own fixed limit, so this does not hold
     # them back.
     open-pull-requests-limit: 1

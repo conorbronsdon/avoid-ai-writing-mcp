@@ -70,6 +70,15 @@ test("Dependabot checks daily, keeps the pin exact and skips the detector cooldo
   // `allow` also filters security updates, so a detector-only allow list would
   // stop security pull requests for every other package.
   assert.equal(entry.allow, undefined);
+  // Excluding package.json or the lockfile would hide every dependency.
+  assert.equal(entry["exclude-paths"], undefined);
+  assert.deepEqual(entry.groups, {
+    "npm-security": {
+      "applies-to": "security-updates",
+      patterns: ["*"],
+      "update-types": ["minor", "patch"],
+    },
+  });
 });
 
 test("every other direct dependency is limited to security updates", () => {
