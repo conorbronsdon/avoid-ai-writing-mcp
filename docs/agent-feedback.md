@@ -31,20 +31,25 @@ When enabled:
   happened and any workaround. Fields: `message` (required, at most 2,000
   characters), plus optional `tool_name`, `category` (`tool_error`,
   `missing_capability`, `confusing_output`, `documentation`, `other`) and
-  `severity` (`blocked`, `worked_around`, `friction`). The description asks for
-  the issue type and context mode, with placeholders such as `<flagged phrase>`
-  or `<text>` instead of the user's text, and says not to retry a failed
-  report. The tool returns only `recorded: true` or an error.
-  `send_feedback` is the one tool that isn't read-only: it writes to the local
-  log described below, and to nothing else.
-- **Every tool gains an optional `intent`.** It's a phrase of at most 200
-  characters naming the goal of the call. An empty or non-string value is
-  ignored and a longer one is truncated, so it can never fail the call. The
-  server removes it before the tool runs, so it never changes a score or a
-  finding.
-- **Each call appends one line to a call log:** tool name, intent if given,
-  outcome (`ok`, `tool_error` or `error`) and duration. The text you audit,
-  other arguments and results are never logged.
+  `severity` (`blocked`, `worked_around`, `friction`). The `message` field's
+  description asks for the issue type and context mode, with placeholders such
+  as `<flagged phrase>` or `<text>` instead of the user's text. The tool's
+  description says not to retry a failed report. The tool returns only
+  `recorded: true` or an error.
+  `send_feedback` is the one tool that isn't read-only: it writes only to
+  the feedback file described below. It has no `intent` field
+  and gets no line in the call log.
+- **Every tool except `send_feedback` gains an optional `intent`.** It's a
+  phrase of at most 200 characters naming the goal of the call. An empty or
+  non-string value is ignored and a longer one is truncated, so it can never
+  fail the call. The server removes it before the tool runs, so it never
+  changes a score or a finding.
+- **Each call to a tool other than `send_feedback` appends one line to a call
+  log:** tool name, intent if given, outcome (`ok`, `tool_error` or `error`)
+  and duration. A call rejected before any tool runs (an unknown tool name, or
+  arguments that fail validation) is not logged. The text you audit, other
+  arguments and results are never logged, but the agent writes the intent, so
+  it can still contain user content (see below).
 
 The default catalog (2 tools, `score_text` and `audit_text`) and its schemas
 are unchanged when the setting is off.
@@ -56,7 +61,8 @@ The server has no subcommands, so read the files directly. Both live in
 `%USERPROFILE%\.avoid-ai-writing-mcp\feedback\`), one JSON object per line:
 
 - `feedback.jsonl`: `send_feedback` reports.
-- `calls.jsonl`: tool calls with intent and outcome.
+- `calls.jsonl`: calls to every tool except `send_feedback`, with intent and
+  outcome.
 
 ```sh
 tail -n 50 ~/.avoid-ai-writing-mcp/feedback/feedback.jsonl
