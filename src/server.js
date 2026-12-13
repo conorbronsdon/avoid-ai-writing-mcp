@@ -168,11 +168,19 @@ function asToolResult(structuredContent) {
   };
 }
 
-export function createServer() {
+/**
+ * @param {{ beforeRegistration?: (server: McpServer) => void }} [options]
+ *   beforeRegistration: opt-in local agent feedback (stdio only). It runs before
+ *   any tool registers; see agent-feedback.js. This module never imports it.
+ */
+export function createServer(options = {}) {
   const server = new McpServer({
     name: "avoid-ai-writing-mcp",
     version,
   });
+
+  // Before any registration, so every tool gains `intent` when feedback is on.
+  options.beforeRegistration?.(server);
 
   server.registerTool(
     "score_text",

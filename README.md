@@ -18,7 +18,9 @@ It exposes two read-only tools:
 
 The server makes no network calls and uses no language model. Text stays inside
 the local MCP process. Scores are heuristic writing-pattern signals, not proof
-that a person or model wrote the text.
+that a person or model wrote the text. The server writes nothing to disk unless
+you turn on [agent feedback](#agent-feedback), which keeps a local log of tool
+names, outcomes and the agent's stated intent, never the text you audit.
 
 ## Requirements
 
@@ -66,6 +68,21 @@ writing. The other modes preserve the detector's context-specific behavior.
 
 `audit_text` returns at most 100 issues and 100 highlighted regions. Its
 `truncated` field reports how many additional items the detector produced.
+
+## Agent feedback
+
+Off by default. Set `AVOID_AI_WRITING_AGENT_FEEDBACK=1` in the server's
+environment to let the agent report false positives, false negatives and other
+problems:
+
+- A `send_feedback` tool is added.
+- Every tool accepts an optional `intent`, which never changes a result.
+- Each call is logged locally as tool name, intent, outcome and duration.
+
+Everything goes to owner-only files in `~/.avoid-ai-writing-mcp/feedback/`.
+Nothing is sent anywhere, and the text you audit is never logged. See
+[docs/agent-feedback.md](https://github.com/conorbronsdon/avoid-ai-writing-mcp/blob/main/docs/agent-feedback.md)
+for the fields and how to read the files.
 
 ## Development
 
