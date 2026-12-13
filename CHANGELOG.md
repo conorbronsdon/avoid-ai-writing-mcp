@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+
+- Opt-in agent feedback, off by default. With
+  `AVOID_AI_WRITING_AGENT_FEEDBACK=1` on the stdio server, a `send_feedback`
+  tool lets the agent report false positives, false negatives and other
+  problems, and every tool accepts an optional `intent` that is removed before
+  the tool runs. Reports and a call log (tool, intent, outcome, duration; never
+  the text or results) go to owner-only files in
+  `~/.avoid-ai-writing-mcp/feedback/`. Nothing touches the network. See
+  `docs/agent-feedback.md`.
+
 ## [0.1.2] - 2026-11-24
 
 ### Security
