@@ -17,6 +17,11 @@ All notable changes to this project are documented here.
   `send_feedback` gets no call-log line. Nothing touches the network. See
   `docs/agent-feedback.md`.
 
+### Changed
+
+- Pin `avoid-ai-writing-detector` 3.40.0 (was 3.39.1). Scores and findings
+  follow that detector release, so they can differ from 0.1.2 on the same text.
+
 ## [0.1.2] - 2026-11-24
 
 ### Security

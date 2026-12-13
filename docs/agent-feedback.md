@@ -36,8 +36,8 @@ When enabled:
   as `<flagged phrase>` or `<text>` instead of the user's text. The tool's
   description says not to retry a failed report. The tool returns only
   `recorded: true` or an error.
-  `send_feedback` is the one tool that isn't read-only: it writes only the
-  feedback file described below, and to nothing else. It has no `intent` field
+  `send_feedback` is the one tool that isn't read-only: it writes only to
+  the feedback file described below. It has no `intent` field
   and gets no line in the call log.
 - **Every tool except `send_feedback` gains an optional `intent`.** It's a
   phrase of at most 200 characters naming the goal of the call. An empty or
