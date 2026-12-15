@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-14
 
 ### Added
 
@@ -21,6 +21,7 @@ All notable changes to this project are documented here.
 - Pin `avoid-ai-writing-detector` 3.42.0 (was 3.40.0). The claim warnings
   first shipped in 3.42.0. Scores and findings follow that detector release, so
   they can differ from 0.2.0 on the same text.
+- README: drop the "Maintenance mode" banner; this server is actively maintained alongside the avoid-ai-writing detector.
 
 ## [0.2.0] - 2026-12-13
 
