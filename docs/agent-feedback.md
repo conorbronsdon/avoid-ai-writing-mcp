@@ -51,7 +51,7 @@ When enabled:
   arguments and results are never logged, but the agent writes the intent, so
   it can still contain user content (see below).
 
-The default catalog (2 tools, `score_text` and `audit_text`) and its schemas
+The default catalog (3 tools, `score_text`, `audit_text` and `check_rewrite`) and its schemas
 are unchanged when the setting is off.
 
 ## Read the feedback

@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+
+- `check_rewrite` compares a rewrite with its original using the detector's
+  preservation validator, locally and deterministically. Errors report
+  mechanical damage (code blocks, inline code, URLs, paths, headings, tables,
+  blockquotes, front matter); warnings report possible claim changes to verify
+  (a dropped negation or hedge, an approximate figure made exact, swapped
+  figures, changed units, limits, conditions or attributions), plus changed
+  heading text and a large drop in length. It also returns
+  pattern scores before and after, in the requested context. It does not
+  rewrite text.
+
+### Changed
+
+- Pin `avoid-ai-writing-detector` 3.42.0 (was 3.40.0). The claim warnings
+  first shipped in 3.42.0. Scores and findings follow that detector release, so
+  they can differ from 0.2.0 on the same text.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

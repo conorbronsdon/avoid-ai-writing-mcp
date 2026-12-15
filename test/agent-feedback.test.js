@@ -51,7 +51,7 @@ const lines = (path) => readFileSync(path, "utf8").split("\n").filter(Boolean).m
 test("flag off: the default catalog has no intent and no send_feedback", async (t) => {
   const client = await connected(t);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ["audit_text", "score_text"]);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ["audit_text", "check_rewrite", "score_text"]);
   assert.deepEqual(tools.filter((tool) => "intent" in (tool.inputSchema.properties ?? {})), []);
 });
 
@@ -61,7 +61,7 @@ test("flag on: every tool advertises an optional string intent and send_feedback
     server.registerTool("example_late", {}, async () => ({ content: [{ type: "text", text: "ok" }] }));
   });
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ["audit_text", "example_late", "score_text", "send_feedback"]);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ["audit_text", "check_rewrite", "example_late", "score_text", "send_feedback"]);
 
   const feedback = tools.find(({ name }) => name === "send_feedback");
   assert.deepEqual(feedback.annotations, {
@@ -83,6 +83,9 @@ test("flag on: every tool advertises an optional string intent and send_feedback
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.deepEqual(tool.inputSchema.required, ["text"]);
   }
+  const checkRewrite = tools.find((candidate) => candidate.name === "check_rewrite");
+  assert.equal(checkRewrite.annotations.readOnlyHint, true);
+  assert.deepEqual(checkRewrite.inputSchema.required, ["original", "rewritten"]);
 });
 
 test("a real tool called with intent returns exactly what it returns without it", async (t) => {
