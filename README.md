@@ -20,7 +20,8 @@ It exposes three read-only tools:
   headings, tables, blockquotes, front matter) as errors and possible claim
   changes (a dropped negation or hedge, an approximate figure made exact,
   swapped figures, changed units, limits, conditions, or attributions) as
-  warnings, with pattern scores before and after.
+  warnings, along with changed heading text and a large drop in length, with
+  pattern scores before and after.
 
 The server makes no network calls and uses no language model. Text stays inside
 the local MCP process. Scores are heuristic writing-pattern signals, not proof
@@ -86,8 +87,9 @@ writing. The other modes preserve the detector's context-specific behavior.
 
 `ok` is false when there is any error. Warnings are possible changes to verify
 against the source, not findings of fact, and a clean result does not prove the
-rewrite kept the meaning. It returns at most 100 errors and 100 warnings, with
-the rest counted in `truncated`.
+rewrite kept the meaning. The validator reports at most one finding per kind,
+so the caps of 100 errors and 100 warnings (with the rest counted in
+`truncated`) are a safeguard.
 
 ## Agent feedback
 

@@ -245,9 +245,31 @@ test("check_rewrite passes a clean rewrite and scores both sides in the requeste
       name: "check_rewrite", arguments: { original, rewritten, context: "technical" },
     });
     assert.equal(checked.structuredContent.context, "technical");
-    assert.equal(checked.structuredContent[side].score, scored.structuredContent.score);
-    assert.equal(checked.structuredContent[side].issue_count, scored.structuredContent.issue_count);
+    assert.deepEqual(checked.structuredContent[side], {
+      score: scored.structuredContent.score,
+      scorable: scored.structuredContent.scorable,
+      classification: scored.structuredContent.classification,
+      issue_count: scored.structuredContent.issue_count,
+      word_count: scored.structuredContent.word_count,
+    });
   }
+});
+
+test("check_rewrite reports a too-short side as unscored, matching score_text", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const original = "This comprehensive and robust platform will seamlessly leverage a holistic ecosystem. It cuts build times by 30% for teams that use the cache.";
+  const rewritten = "It cuts build times by 30%.";
+  const checked = await client.callTool({ name: "check_rewrite", arguments: { original, rewritten } });
+  const scored = await client.callTool({ name: "score_text", arguments: { text: rewritten } });
+
+  assert.equal(checked.isError, undefined);
+  assert.equal(scored.structuredContent.scorable, false);
+  assert.equal(checked.structuredContent.after.scorable, false);
+  assert.equal(checked.structuredContent.after.classification, scored.structuredContent.classification);
+  assert.equal(checked.structuredContent.after.score, scored.structuredContent.score);
+  assert.ok(checked.structuredContent.warnings.some(({ code }) => code === "large-shrink"));
 });
 
 test("check_rewrite reports a changed code block and missing inline code as errors", async (t) => {
@@ -284,15 +306,25 @@ test("check_rewrite treats a CRLF-to-LF change as no damage", async (t) => {
   assert.deepEqual(result.structuredContent.warnings, []);
 });
 
-test("check_rewrite rejects input over the size limit before running", async (t) => {
+test("check_rewrite rejects empty or oversized input on either side", async (t) => {
   const { client, server } = await connectedPair();
   t.after(async () => Promise.all([client.close(), server.close()]));
 
-  const result = await client.callTool({
+  for (const args of [
+    { original: "x".repeat(100_001), rewritten: "short" },
+    { original: "short", rewritten: "x".repeat(100_001) },
+    { original: "", rewritten: "short" },
+    { original: "short", rewritten: "" },
+  ]) {
+    const result = await client.callTool({ name: "check_rewrite", arguments: args });
+    assert.equal(result.isError, true, JSON.stringify(Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v.length]))));
+  }
+  // Both sides at the limit are accepted.
+  const atLimit = await client.callTool({
     name: "check_rewrite",
-    arguments: { original: "x".repeat(100_001), rewritten: "short" },
+    arguments: { original: "x".repeat(100_000), rewritten: "y".repeat(100_000) },
   });
-  assert.equal(result.isError, true);
+  assert.equal(atLimit.isError, undefined);
 });
 
 test("check_rewrite finishes near-limit inputs in bounded time", async (t) => {

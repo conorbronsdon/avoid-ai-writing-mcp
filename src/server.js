@@ -11,6 +11,8 @@ const { validate } = require("avoid-ai-writing-detector/detector/validate.js");
 const CONTEXT_MODES = ["general", "technical", "marketing", "personal"];
 const MAX_ISSUES = 100;
 const MAX_HIGHLIGHTS = 100;
+// validate() reports at most one finding per code (about 26 codes), so this cap
+// is a safeguard for the output schema rather than a limit hit in practice.
 const MAX_FINDINGS = 100;
 
 const inputSchema = {
@@ -295,7 +297,7 @@ export function createServer(options = {}) {
     {
       title: "Check a rewrite against the original",
       description:
-        "Compare a rewrite with its original locally, using the deterministic Avoid AI Writing preservation validator. errors list mechanical damage: changed or missing code blocks, inline code, URLs, file paths, headings, tables, blockquotes, or front matter (ok is false when there are any). warnings list possible claim changes to verify against the source, such as a dropped negation or hedge, an approximate figure made exact, swapped figures, or changed units, limits, conditions, or attributions. Also returns pattern scores before and after. This tool does not rewrite text, and passing it does not prove the meaning was kept.",
+        "Compare a rewrite with its original locally, using the deterministic Avoid AI Writing preservation validator. errors list mechanical damage: changed or missing code blocks, inline code, URLs, file paths, headings, tables, blockquotes, or front matter (ok is false when there are any). warnings list possible changes to verify against the source, such as a dropped negation or hedge, an approximate figure made exact, swapped figures, changed units, limits, conditions, or attributions, changed heading text, or a large drop in length. Also returns pattern scores before and after. This tool does not rewrite text, and passing it does not prove the meaning was kept.",
       inputSchema: rewriteInputSchema,
       outputSchema: rewriteOutputSchema,
       annotations: { ...readOnlyAnnotations, title: "Check a rewrite against the original" },

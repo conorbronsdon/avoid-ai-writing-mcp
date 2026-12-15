@@ -11,7 +11,8 @@ All notable changes to this project are documented here.
   mechanical damage (code blocks, inline code, URLs, paths, headings, tables,
   blockquotes, front matter); warnings report possible claim changes to verify
   (a dropped negation or hedge, an approximate figure made exact, swapped
-  figures, changed units, limits, conditions or attributions). It also returns
+  figures, changed units, limits, conditions or attributions), plus changed
+  heading text and a large drop in length. It also returns
   pattern scores before and after, in the requested context. It does not
   rewrite text.
 
