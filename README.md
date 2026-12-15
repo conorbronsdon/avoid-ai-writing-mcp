@@ -10,11 +10,17 @@ can differ from the newest detector CLI on the same text. Dependabot checks
 daily and opens a pull request that moves the pin to the newest detector; the
 new detector reaches npm with the next release of this package.
 
-It exposes two read-only tools:
+It exposes three read-only tools:
 
 - `score_text` returns a compact score, classification, confidence, and counts.
 - `audit_text` adds a bounded set of flagged patterns, suggested alternatives,
   statistics, and highlighted sentence regions.
+- `check_rewrite` compares a rewrite with its original using the detector's
+  preservation validator. It reports mechanical damage (code, URLs, paths,
+  headings, tables, blockquotes, front matter) as errors and possible claim
+  changes (a dropped negation or hedge, an approximate figure made exact,
+  swapped figures, changed units, limits, conditions, or attributions) as
+  warnings, with pattern scores before and after.
 
 The server makes no network calls and uses no language model. Text stays inside
 the local MCP process. Scores are heuristic writing-pattern signals, not proof
@@ -57,7 +63,7 @@ input to an API.
 
 ## Tool inputs
 
-Both tools accept:
+`score_text` and `audit_text` accept:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -69,6 +75,19 @@ writing. The other modes preserve the detector's context-specific behavior.
 
 `audit_text` returns at most 100 issues and 100 highlighted regions. Its
 `truncated` field reports how many additional items the detector produced.
+
+`check_rewrite` accepts:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `original` | string | yes | The text as the writer supplied it (maximum 100,000 characters). |
+| `rewritten` | string | yes | The rewritten or edited version (maximum 100,000 characters). |
+| `context` | enum | no | Context for the before and after scores; same values as above. |
+
+`ok` is false when there is any error. Warnings are possible changes to verify
+against the source, not findings of fact, and a clean result does not prove the
+rewrite kept the meaning. It returns at most 100 errors and 100 warnings, with
+the rest counted in `truncated`.
 
 ## Agent feedback
 
@@ -106,8 +125,10 @@ entry point.
 ## Scope
 
 This package intentionally does not expose a rewrite tool. Rewriting requires
-editorial judgment and often a hosted model; adding that would undermine this
-server's deterministic, local, privacy-preserving contract.
+editorial judgment and a language model; adding that would undermine this
+server's deterministic, local, privacy-preserving contract. The agent that
+calls this server can do the rewrite itself, then pass the original and the
+result to `check_rewrite`.
 
 ## License
 
