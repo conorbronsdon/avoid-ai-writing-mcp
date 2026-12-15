@@ -10,15 +10,25 @@ can differ from the newest detector CLI on the same text. Dependabot checks
 daily and opens a pull request that moves the pin to the newest detector; the
 new detector reaches npm with the next release of this package.
 
-It exposes two read-only tools:
+It exposes three read-only tools:
 
 - `score_text` returns a compact score, classification, confidence, and counts.
 - `audit_text` adds a bounded set of flagged patterns, suggested alternatives,
   statistics, and highlighted sentence regions.
+- `check_rewrite` compares a rewrite with its original using the detector's
+  preservation validator. It reports mechanical damage (code, URLs, paths,
+  headings, tables, blockquotes, front matter) as errors and possible claim
+  changes (a dropped negation or hedge, an approximate figure made exact,
+  swapped figures, changed units, limits, conditions, or attributions) as
+  warnings, along with changed heading text and a large drop in length, with
+  pattern scores before and after.
 
 The server makes no network calls and uses no language model. Text stays inside
 the local MCP process. Scores are heuristic writing-pattern signals, not proof
-that a person or model wrote the text.
+that a person or model wrote the text. The server writes nothing to disk unless
+you turn on [agent feedback](#agent-feedback), which keeps a local log of tool
+names, outcomes and the agent's stated intent, never the text you audit. An
+intent or report is written by the agent, so it can still contain user content.
 
 ## Requirements
 
@@ -54,7 +64,7 @@ input to an API.
 
 ## Tool inputs
 
-Both tools accept:
+`score_text` and `audit_text` accept:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -66,6 +76,42 @@ writing. The other modes preserve the detector's context-specific behavior.
 
 `audit_text` returns at most 100 issues and 100 highlighted regions. Its
 `truncated` field reports how many additional items the detector produced.
+
+`check_rewrite` accepts:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `original` | string | yes | The text as the writer supplied it (maximum 100,000 characters). |
+| `rewritten` | string | yes | The rewritten or edited version (maximum 100,000 characters). |
+| `context` | enum | no | Context for the before and after scores; same values as above. |
+
+`ok` is false when there is any error. Warnings are possible changes to verify
+against the source, not findings of fact, and a clean result does not prove the
+rewrite kept the meaning. The validator reports at most one finding per kind,
+so the caps of 100 errors and 100 warnings (with the rest counted in
+`truncated`) are a safeguard.
+
+## Agent feedback
+
+Off by default. Set `AVOID_AI_WRITING_AGENT_FEEDBACK=1` in the server's
+environment to let the agent report false positives, false negatives and other
+problems:
+
+- A `send_feedback` tool is added. It writes only the feedback file and gets
+  no call-log line.
+- Every tool except `send_feedback` accepts an optional `intent`, which never
+  changes a result.
+- Each call to those tools is logged locally as tool name, intent, outcome and
+  duration. Calls to an unknown tool name, or with invalid arguments, are not
+  logged.
+
+Everything goes to owner-only files in `~/.avoid-ai-writing-mcp/feedback/`
+(enforced on macOS and Linux; on Windows the files inherit the folder's access
+rules). Nothing is sent anywhere, and the text you audit is never logged, but
+an agent-written intent or report can still contain user content, so review
+the files before sharing them. See
+[docs/agent-feedback.md](https://github.com/conorbronsdon/avoid-ai-writing-mcp/blob/main/docs/agent-feedback.md)
+for the fields and how to read the files.
 
 ## Development
 
@@ -81,8 +127,10 @@ entry point.
 ## Scope
 
 This package intentionally does not expose a rewrite tool. Rewriting requires
-editorial judgment and often a hosted model; adding that would undermine this
-server's deterministic, local, privacy-preserving contract.
+editorial judgment and a language model; adding that would undermine this
+server's deterministic, local, privacy-preserving contract. The agent that
+calls this server can do the rewrite itself, then pass the original and the
+result to `check_rewrite`.
 
 ## License
 

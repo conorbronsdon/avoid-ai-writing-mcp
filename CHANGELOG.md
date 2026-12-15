@@ -2,6 +2,46 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+
+- `check_rewrite` compares a rewrite with its original using the detector's
+  preservation validator, locally and deterministically. Errors report
+  mechanical damage (code blocks, inline code, URLs, paths, headings, tables,
+  blockquotes, front matter); warnings report possible claim changes to verify
+  (a dropped negation or hedge, an approximate figure made exact, swapped
+  figures, changed units, limits, conditions or attributions), plus changed
+  heading text and a large drop in length. It also returns
+  pattern scores before and after, in the requested context. It does not
+  rewrite text.
+
+### Changed
+
+- Pin `avoid-ai-writing-detector` 3.42.0 (was 3.40.0). The claim warnings
+  first shipped in 3.42.0. Scores and findings follow that detector release, so
+  they can differ from 0.2.0 on the same text.
+
+## [0.2.0] - 2026-12-13
+
+### Added
+
+- Opt-in agent feedback, off by default. With
+  `AVOID_AI_WRITING_AGENT_FEEDBACK=1` on the stdio server, a `send_feedback`
+  tool lets the agent report false positives, false negatives and other
+  problems, and every tool except `send_feedback` accepts an optional `intent`
+  that is removed before the tool runs. Reports and a call log (tool, intent,
+  outcome, duration; never the text or results, though an agent-written intent
+  or report can still contain user content) go to
+  `~/.avoid-ai-writing-mcp/feedback/`, owner-only on macOS and Linux.
+  `send_feedback` gets no call-log line. Nothing touches the network. See
+  `docs/agent-feedback.md`.
+
+### Changed
+
+- Pin `avoid-ai-writing-detector` 3.40.0 (was 3.39.1). Scores and findings
+  follow that detector release, so they can differ from 0.1.2 on the same text.
+
 ## [0.1.2] - 2026-11-24
 
 ### Security
