@@ -1,6 +1,7 @@
 {
   "name": "avoid-ai-writing-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "mcpName": "io.github.conorbronsdon/avoid-ai-writing-mcp",
   "description": "Local, deterministic MCP server for auditing AI-writing patterns.",
   "type": "module",
   "license": "MIT",

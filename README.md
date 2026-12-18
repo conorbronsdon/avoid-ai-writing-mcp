@@ -1,7 +1,5 @@
 # avoid-ai-writing-mcp
 
-> **Maintenance mode.** This project is stable and receives security fixes. New features aren't planned, but issues and pull requests are still welcome.
-
 A local, deterministic MCP server for auditing prose with the published
 [`avoid-ai-writing-detector`](https://www.npmjs.com/package/avoid-ai-writing-detector).
 Each release pins one exact detector version (the
@@ -43,7 +41,10 @@ Add this server to Claude Code:
 claude mcp add avoid-ai-writing -- npx -y avoid-ai-writing-mcp
 ```
 
-Or add it to an MCP JSON configuration:
+For Claude Desktop, add it to `claude_desktop_config.json` (Settings >
+Developer > Edit Config), then restart Claude Desktop. For Cursor, use the same
+block in `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one
+project). Other hosts that read an `mcpServers` map take the same block:
 
 ```json
 {
@@ -131,6 +132,11 @@ editorial judgment and a language model; adding that would undermine this
 server's deterministic, local, privacy-preserving contract. The agent that
 calls this server can do the rewrite itself, then pass the original and the
 result to `check_rewrite`.
+
+## Related
+
+[avoid-ai-writing](https://github.com/conorbronsdon/avoid-ai-writing) is the
+writing skill this server's detector comes from.
 
 ## License
 
