@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.conorbronsdon/avoid-ai-writing-mcp",
+  "title": "Avoid AI Writing",
+  "description": "Local, deterministic MCP server for auditing AI-writing patterns.",
+  "repository": {
+    "url": "https://github.com/conorbronsdon/avoid-ai-writing-mcp",
+    "source": "github",
+    "id": "1343143383"
+  },
+  "websiteUrl": "https://github.com/conorbronsdon/avoid-ai-writing-mcp#readme",
+  "version": "0.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "avoid-ai-writing-mcp",
+      "version": "0.3.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "AVOID_AI_WRITING_AGENT_FEEDBACK",
+          "description": "Set to 1 to turn on local agent feedback (send_feedback and a local call log). Off by default.",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
