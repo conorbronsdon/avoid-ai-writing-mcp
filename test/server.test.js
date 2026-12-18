@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import AIDetector from "avoid-ai-writing-detector";
-import { mapHighlightsToOriginalText } from "../src/highlights.js";
+import { MIRRORED_DETECTOR_VERSION, mapHighlightsToOriginalText } from "../src/highlights.js";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -636,4 +636,104 @@ test("mapHighlightsToOriginalText does not gate ignore or quote masking on detec
     withStraightQuoteEnd.slice(mappedQuote[0].start, mappedQuote[0].end),
     flaggedWithStraightQuoteEnd,
   );
+});
+
+// Plain source mode scores YAML front matter, HTML comments and fenced code as
+// prose (detector 3.42.0 masks front matter and comments only in
+// rendered-markdown mode, and code only inside individual checks), so a
+// highlight may cover them. It must not start or end partway through their
+// delimiters, though, or start on the closer of a construct that opened in an
+// earlier, unflagged sentence.
+const MARKUP_FIRST =
+  "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem to facilitate impactful outcomes for everyone involved.";
+const MARKUP_SECOND =
+  "We must delve into the intricate tapestry of synergy to unlock transformative potential across the vibrant landscape.";
+
+test("audit_text highlights do not split front matter, HTML comment or code fence delimiters", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const frontMatter = "---\ntitle: Delve deeper. Leverage synergy.\nauthor: x\n---\n";
+  const leadingComment = "<!-- Delve into synergy. Leverage tapestry. -->\n";
+  const fence = "```\nconst x = 1. y = 2.\n```\n";
+  const cases = [
+    {
+      // The title line is scored and flagged ("Delve", "Leverage"), so the
+      // highlight starts at the opening front matter fence.
+      name: "front matter",
+      text: `${frontMatter}${MARKUP_FIRST} ${MARKUP_SECOND}`,
+      expected: [{ start: 0, end: 315, slice: `${frontMatter}${MARKUP_FIRST} ${MARKUP_SECOND}` }],
+    },
+    {
+      // The detector splits "<!" off as its own sentence and starts the
+      // region at 2; the highlight snaps back to the "<!--" opener.
+      name: "leading HTML comment",
+      text: `${leadingComment}${MARKUP_FIRST} ${MARKUP_SECOND}`,
+      expected: [{ start: 0, end: 306, slice: `${leadingComment}${MARKUP_FIRST} ${MARKUP_SECOND}` }],
+    },
+    {
+      name: "HTML comment between flagged sentences",
+      text: `${MARKUP_FIRST} <!-- note. other note. --> ${MARKUP_SECOND}`,
+      expected: [
+        { start: 0, end: 140, slice: MARKUP_FIRST },
+        { start: 168, end: 285, slice: MARKUP_SECOND },
+      ],
+    },
+    {
+      name: "fenced code block before flagged sentences",
+      text: `${fence}${MARKUP_FIRST} ${MARKUP_SECOND}`,
+      expected: [{ start: 28, end: 286, slice: `${MARKUP_FIRST} ${MARKUP_SECOND}` }],
+    },
+  ];
+
+  for (const context of ["general", "technical"]) {
+    for (const { name, text, expected } of cases) {
+      const result = await client.callTool({ name: "audit_text", arguments: { text, context } });
+      assert.equal(result.isError, undefined, `${context} ${name}`);
+      assert.deepEqual(
+        result.structuredContent.highlights.map(({ start, end }) => ({
+          start,
+          end,
+          slice: text.slice(start, end),
+        })),
+        expected,
+        `${context} ${name}`,
+      );
+    }
+  }
+});
+
+test("mapHighlightsToOriginalText skips ignore markers inside list-item fences as the detector does", () => {
+  // Detector 3.42.0 reads both markers as code inside list-item fences (#481),
+  // so it ignores nothing and scores the first flagged sentence. A mirror
+  // without list-item fences would pair the markers, blank that sentence, and
+  // start the highlight at the second fence's closer.
+  const text =
+    "Plain opening sentence here.\n\n" +
+    "- ```\n  <!-- avoid-ai-writing:ignore-start -->\n    ```\n\n" +
+    `${MARKUP_FIRST}\n\n` +
+    "- ```\n  <!-- avoid-ai-writing:ignore-end -->\n    ```\n\n" +
+    MARKUP_SECOND;
+  const result = AIDetector.analyzeText(text, { contextMode: "general" });
+  assert.equal(result.stats.ignoredRegions, 0);
+  assert.deepEqual(
+    result.highlight_sentence_for_ai.map(({ start, end }) => [start, end]),
+    [[40, 399]],
+  );
+  const mapped = mapHighlightsToOriginalText(result.highlight_sentence_for_ai, text);
+  assert.deepEqual(
+    mapped.map(({ start, end }) => [start, end]),
+    [[38, 399]],
+  );
+  assert.equal(text.slice(38, 399), text.slice(text.indexOf("<!--")));
+});
+
+test("the highlight mirror was checked against the installed detector version", () => {
+  // src/highlights.js mirrors part of the detector's plain-mode preprocessing.
+  // When the detector pin moves, re-check that mirror against the new
+  // release's analyzeText pipeline, then update MIRRORED_DETECTOR_VERSION.
+  // Read by path: a detector `exports` map need not expose package.json.
+  const installed = require("../node_modules/avoid-ai-writing-detector/package.json").version;
+  assert.equal(installed, "3.42.0");
+  assert.equal(MIRRORED_DETECTOR_VERSION, installed);
 });
