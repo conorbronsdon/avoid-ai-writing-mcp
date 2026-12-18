@@ -106,10 +106,15 @@ metadata only and checks that the npm package's `mcpName` equals the
 checkout of the released commit:
 
 ```bash
+npm view avoid-ai-writing-mcp@X.Y.Z mcpName   # must print io.github.conorbronsdon/avoid-ai-writing-mcp
 mcp-publisher login github   # device flow; personal io.github.conorbronsdon/* namespace
 mcp-publisher publish
 curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.conorbronsdon/avoid-ai-writing-mcp"
 ```
+
+If `npm view` prints nothing, that version was published without `mcpName`
+(0.3.0 and earlier) and the registry will refuse it; list the next release
+instead.
 
 Install `mcp-publisher` with `brew install mcp-publisher` or from the
 [registry releases](https://github.com/modelcontextprotocol/registry/releases).

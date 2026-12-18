@@ -3,7 +3,7 @@
 // server.json name, so a release that bumps package.json without server.json,
 // or the other way round, fails here instead of at publish time.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import test from "node:test";
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -44,55 +44,70 @@ test("server.json description and repository match package.json", () => {
   assert.equal(server.repository.source, "github");
 });
 
-test("server.json documents the only environment variable the server reads", () => {
-  const names = server.packages[0].environmentVariables.map(({ name }) => name);
-  assert.deepEqual(names, ["AVOID_AI_WRITING_AGENT_FEEDBACK"]);
-  assert.deepEqual(envVarsReadBySource(), ["AVOID_AI_WRITING_AGENT_FEEDBACK"]);
+test("server.json lists exactly the environment variables src/ reads", () => {
+  const listed = server.packages[0].environmentVariables.map(({ name }) => name).sort();
+  assert.deepEqual(envVarsReadBySource(), listed);
+  // Pin, so dropping the variable from both sides is a visible change.
+  assert.deepEqual(listed, ["AVOID_AI_WRITING_AGENT_FEEDBACK"]);
 });
 
-// Every `process.env` reference under src/ (recursively) must be a form this
-// parser understands, so a new variable cannot slip past it unseen.
+// Every `process.env` token under src/ must be consumed by exactly one form
+// this parser understands, so a new variable cannot slip past it unseen.
+const TOKEN = /process\.env\b/g;
 const ACCESS_FORMS = [
-  /process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g,
-  /process\.env\[\s*["'`]([A-Za-z_][A-Za-z0-9_]*)["'`]\s*\]/g,
+  /process\.env\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
+  /process\.env\[\s*(["'`])([A-Za-z_$][A-Za-z0-9_$]*)\1\s*\]/g,
 ];
-const DESTRUCTURE = /\{([^}]*)\}\s*=\s*process\.env\b/g;
+// Destructuring the env object itself, not one of its properties.
+const DESTRUCTURE = /\{([^{}]*)\}\s*=\s*(process\.env)(?![\w$.[])/g;
 
 function envVarNames(source) {
   const names = [];
-  let understood = 0;
-  for (const form of ACCESS_FORMS) {
-    for (const match of source.matchAll(form)) {
-      names.push(match[1]);
-      understood += 1;
-    }
+  const covered = new Map();
+  const cover = (at) => covered.set(at, (covered.get(at) ?? 0) + 1);
+  for (const match of source.matchAll(ACCESS_FORMS[0])) {
+    names.push(match[1]);
+    cover(match.index);
+  }
+  for (const match of source.matchAll(ACCESS_FORMS[1])) {
+    names.push(match[2]);
+    cover(match.index);
   }
   for (const match of source.matchAll(DESTRUCTURE)) {
-    understood += 1;
+    cover(match.index + match[0].lastIndexOf(match[2]));
     for (const part of match[1].split(",")) {
       const name = part.split(/[:=]/)[0].trim();
       if (name) names.push(name);
     }
   }
-  const total = source.match(/process\.env\b/g)?.length ?? 0;
-  return { names, unparsed: total - understood };
+  const tokens = [...source.matchAll(TOKEN)].map((match) => match.index);
+  const unparsed = tokens.filter((at) => covered.get(at) !== 1).length;
+  const stray = [...covered.keys()].filter((at) => !tokens.includes(at)).length;
+  return { names, unparsed: unparsed + stray };
 }
 
 function envVarsReadBySource() {
   const srcDir = new URL("../src/", import.meta.url);
   const names = new Set();
+  let scanned = 0;
   for (const file of readdirSync(srcDir, { recursive: true })) {
-    if (!/\.[cm]?[jt]s$/.test(file)) continue;
-    const result = envVarNames(readFileSync(new URL(file, srcDir), "utf8"));
+    const url = new URL(file, srcDir);
+    if (!statSync(url).isFile()) continue;
+    scanned += 1;
+    const result = envVarNames(readFileSync(url, "utf8"));
     assert.equal(result.unparsed, 0, `src/${file} reads process.env in a form this test cannot parse`);
     result.names.forEach((name) => names.add(name));
   }
+  assert.ok(scanned > 0, "no files found under src/");
   return [...names].sort();
 }
 
 test("the process.env parser recognizes every access form it claims to", () => {
-  assert.deepEqual(envVarNames('process.env.A; process.env["B"]; process.env[\'C\'];').names, ["A", "B", "C"]);
-  assert.deepEqual(envVarNames("const { D, E: e, F = 1 } = process.env;").names, ["D", "E", "F"]);
+  assert.deepEqual(envVarNames('process.env.A; process.env["B"]; process.env[\'C\'];'), { names: ["A", "B", "C"], unparsed: 0 });
+  assert.deepEqual(envVarNames("const { D, E: e, F = 1 } = process.env;"), { names: ["D", "E", "F"], unparsed: 0 });
   assert.equal(envVarNames("const env = process.env; env.G;").unparsed, 1);
   assert.equal(envVarNames("process.env[name]").unparsed, 1);
+  // A destructure of one property is the dotted read only, so an unparsed
+  // read elsewhere in the file still counts.
+  assert.deepEqual(envVarNames("const { a } = process.env.H; process.env[name];"), { names: ["H"], unparsed: 1 });
 });
