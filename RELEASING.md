@@ -42,7 +42,9 @@ that.
 
 ## Preflight (in the release pull request)
 
-1. Set the new version in `package.json` and `package-lock.json`.
+1. Set the new version in `package.json`, `package-lock.json` and both
+   `version` fields of `server.json` (`test/server-json.test.js` fails if they
+   differ).
 2. Add the same version and the release date to `CHANGELOG.md`, covering
    everything that ships since the previous release.
 3. Confirm that the version is not already published. A not-found response is
@@ -91,6 +93,24 @@ run only on `main`:
 The `publish` concurrency group queues every pending run (`queue: max`) and
 runs them in order, so a version bump merged while another run is going still
 publishes. After several quick version bumps, check that each version published.
+
+## MCP Registry
+
+`server.json` describes this package for the
+[MCP Registry](https://registry.modelcontextprotocol.io). The registry stores
+metadata only and checks that the npm package's `mcpName` equals the
+`server.json` name, so publish to npm first, then to the registry from a clean
+checkout of the released commit:
+
+```bash
+mcp-publisher login github   # device flow; personal io.github.conorbronsdon/* namespace
+mcp-publisher publish
+curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.conorbronsdon/avoid-ai-writing-mcp"
+```
+
+Install `mcp-publisher` with `brew install mcp-publisher` or from the
+[registry releases](https://github.com/modelcontextprotocol/registry/releases).
+Registry publishing is manual; the Publish workflow does not do it.
 
 ## Verify
 
