@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
+import AIDetector from "avoid-ai-writing-detector";
+import { MIRRORED_DETECTOR_VERSION, mapHighlightsToOriginalText } from "../src/highlights.js";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -343,4 +345,395 @@ test("check_rewrite finishes near-limit inputs in bounded time", async (t) => {
     assert.equal(result.isError, undefined);
     assert.ok(elapsed < 5_000, `check took ${Math.round(elapsed)} ms`);
   }
+});
+
+// avoid-ai-writing-mcp#16: highlights[].start/end must index the caller's
+// original input rather than preprocessed text or boundary whitespace/markers.
+const FLAGGED_SENTENCE =
+  "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem to facilitate impactful outcomes.";
+
+test("audit_text output schema documents highlight start/end as original-input offsets", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const { tools } = await client.listTools();
+  const auditTool = tools.find(({ name }) => name === "audit_text");
+  const highlightProps = auditTool.outputSchema.properties.highlights.items.properties;
+
+  assert.match(highlightProps.start.description ?? "", /original input/i);
+  assert.match(highlightProps.end.description ?? "", /original input/i);
+});
+
+test("audit_text highlight offsets map back to original input across preprocessing changes", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const flaggedWithInternalZwsp =
+    "This com\u200Bprehensive and rob\u200Bust solution will seam\u200Blessly leverage a holistic ecosystem to facilitate impactful outcomes.";
+  const flaggedWrappedCrlf =
+    "This comprehensive and robust solution\r\nwill seamlessly leverage a holistic ecosystem to facilitate impactful outcomes.";
+  const flaggedNoPeriod =
+    "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem to facilitate impactful outcomes";
+  const flaggedWithSmartQuoteEnd =
+    "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem, saying “hello.”";
+  const flaggedWithBareCrQuoteEnd =
+    "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem, saying \"hello\rworld.\"";
+  const flaggedWithInnerSmartQuotes =
+    "This comprehensive and robust solution uses “smart quotes” to seamlessly leverage a holistic ecosystem.";
+  const flaggedWithHomoglyphs =
+    "This c\u043Emprehensive and r\u043Ebust solution will se\u0430mlessly leverage a h\u043Elistic ec\u043Esystem.";
+  const flaggedEndingWithEmoji = `${flaggedNoPeriod} 😀`;
+
+  const cases = [
+    {
+      name: "blockquotes and blank line before flagged sentence",
+      text: `> First quoted line here.\n> Second quoted line here.\n\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "blockquotes between unflagged and flagged sentences",
+      text: `Here is a plain opening sentence.\n> First quoted line here.\n> Second quoted line here.\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "bare-CR blockquotes before flagged sentence",
+      text: `> First quoted line here.\r> Second quoted line here.\r${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "mixed CRLF and LF blockquotes before flagged sentence",
+      text: `> First quoted line here.\r\n> Second quoted line here.\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "mixed bare-CR and LF blockquotes before flagged sentence",
+      text: `> First quoted line here.\r> Second quoted line here.\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "mixed CRLF and bare-CR blockquotes before flagged sentence",
+      text: `> First quoted line here.\r\n> Second quoted line here.\r${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+      quotedLines: 2,
+    },
+    {
+      name: "extra leading and trailing whitespace",
+      text: `   \n\n  ${FLAGGED_SENTENCE}   \n`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "extra leading and trailing whitespace without terminal punctuation",
+      text: `   \t ${flaggedNoPeriod}   \n`,
+      expected: flaggedNoPeriod,
+    },
+    {
+      name: "CRLF line endings between sentences",
+      text: `Plain opening sentence.\r\n${FLAGGED_SENTENCE}\r\nPlain closing sentence.`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "CRLF line endings inside a wrapped flagged sentence",
+      text: `Plain opening sentence.\r\n${flaggedWrappedCrlf}\r\nPlain closing sentence.`,
+      expected: flaggedWrappedCrlf,
+    },
+    {
+      name: "smart-quoted sentence before flagged sentence",
+      text: `“This is a quoted sentence.” ${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "smart quotes with CRLF and extra whitespace before flagged sentence",
+      text: `  “First quoted sentence.”  \r\n\r\n  ${FLAGGED_SENTENCE}  `,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "flagged sentence ending with smart-quoted phrase",
+      text: `${flaggedWithSmartQuoteEnd} Another plain sentence follows.`,
+      expected: flaggedWithSmartQuoteEnd,
+    },
+    {
+      name: "smart quotes inside flagged sentence",
+      text: `Plain opening sentence. ${flaggedWithInnerSmartQuotes}`,
+      expected: flaggedWithInnerSmartQuotes,
+    },
+    {
+      name: "leading zero-width characters at document start",
+      text: `\u200B\u200B\u200B${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "zero-width characters between sentences",
+      text: `Plain opening sentence. \u200B\u200B\u200B${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "internal zero-width characters inside flagged sentence",
+      text: `Plain opening sentence. ${flaggedWithInternalZwsp}`,
+      expected: flaggedWithInternalZwsp,
+    },
+    {
+      name: "roleplay marker between sentences",
+      text: `Plain opening sentence. *smiles warmly* ${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "roleplay marker at document start",
+      text: `*nods slowly* ${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "bare-CR inside roleplay marker before flagged sentence",
+      text: `Plain opening sentence. *smiles\rwarmly* ${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "bare-CR inside straight-quoted phrase at end of flagged sentence",
+      text: `${flaggedWithBareCrQuoteEnd} Another plain sentence follows.`,
+      expected: flaggedWithBareCrQuoteEnd,
+    },
+    {
+      name: "ignore region before flagged sentence",
+      text: `<!-- avoid-ai-writing:ignore-start -->\nIgnored comprehensive ecosystem.\n<!-- avoid-ai-writing:ignore-end -->\n${FLAGGED_SENTENCE}`,
+      expected: FLAGGED_SENTENCE,
+    },
+    {
+      name: "ignore region after terminator-less flagged sentence",
+      text: `${flaggedNoPeriod}\n<!-- avoid-ai-writing:ignore-start -->\nIgnored text without punctuation\n<!-- avoid-ai-writing:ignore-end -->`,
+      expected: flaggedNoPeriod,
+    },
+    {
+      name: "homoglyphs and surrogate-pair emoji before flagged sentence",
+      text: `Plain 😀 opening sentence.\r\n${flaggedWithHomoglyphs}`,
+      expected: flaggedWithHomoglyphs,
+    },
+    {
+      name: "flagged sentence ending with surrogate-pair emoji",
+      text: `  ${flaggedEndingWithEmoji}   \n`,
+      expected: flaggedEndingWithEmoji,
+    },
+    {
+      name: "combined ignore region, blockquotes, smart quotes, CRLF, roleplay, and zero-width chars",
+      text:
+        "<!-- avoid-ai-writing:ignore-start -->\r\n" +
+        "Ignored comprehensive ecosystem.\r\n" +
+        "<!-- avoid-ai-writing:ignore-end -->\r\n" +
+        "> Quoted line one.\r\n" +
+        "> Quoted line two.\r\n\r\n" +
+        "  “Quoted opening sentence.”  \r\n" +
+        `*smiles warmly* \u200B\u200B\u200B  ${flaggedWithInternalZwsp}  \r\n` +
+        "Plain closing sentence.",
+      expected: flaggedWithInternalZwsp,
+      quotedLines: 2,
+    },
+  ];
+
+  for (const { name, text, expected, quotedLines } of cases) {
+    const result = await client.callTool({
+      name: "audit_text",
+      arguments: { text, context: "general" },
+    });
+
+    assert.equal(result.isError, undefined, name);
+    const { highlights, statistics } = result.structuredContent;
+    assert.equal(highlights.length, 1, `${name}: expected 1 highlight`);
+    const [highlight] = highlights;
+    assert.equal(
+      text.slice(highlight.start, highlight.end),
+      expected,
+      `${name}: slice [${highlight.start}, ${highlight.end}) did not match original sentence`,
+    );
+    assert.ok(highlight.end <= text.length, `${name}: highlight.end exceeded input length`);
+    if (quotedLines !== undefined) {
+      assert.equal(statistics.quoted_lines_ignored, quotedLines, `${name}: quoted_lines_ignored`);
+    }
+  }
+});
+
+test("audit_text maps multiple separate highlight regions back to original input", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const firstFlagged =
+    "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem.";
+  const secondFlagged =
+    "Our transformative paradigm will facilitate impactful outcomes across every workflow.";
+  const text =
+    "> Quoted preface line one.\r\n" +
+    "> Quoted preface line two.\r\n\r\n" +
+    `  ${firstFlagged}\r\n` +
+    "The team shipped the patch on Tuesday. " +
+    "The build stayed green all week.\r\n" +
+    "> Quoted middle line.\r\n" +
+    `“Short quoted note.” *nods* \u200B\u200B${secondFlagged}  `;
+
+  const result = await client.callTool({
+    name: "audit_text",
+    arguments: { text, context: "general" },
+  });
+
+  assert.equal(result.isError, undefined);
+  const { highlights } = result.structuredContent;
+  assert.equal(highlights.length, 2);
+  assert.deepEqual(
+    highlights.map(({ start, end }) => text.slice(start, end)),
+    [firstFlagged, secondFlagged],
+  );
+});
+
+test("audit_text reports quoted_lines_ignored even when the remaining text is too short", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const result = await client.callTool({
+    name: "audit_text",
+    arguments: {
+      text: "> Quoted line one.\n> Quoted line two.\nToo short.",
+      context: "general",
+    },
+  });
+
+  assert.equal(result.isError, undefined);
+  assert.equal(result.structuredContent.scorable, false);
+  assert.equal(result.structuredContent.unscored_reason, "too_short");
+  assert.equal(result.structuredContent.statistics.quoted_lines_ignored, 2);
+  assert.deepEqual(result.structuredContent.highlights, []);
+});
+
+test("mapHighlightsToOriginalText does not gate ignore or quote masking on detector stats", () => {
+  const withIgnoreRegion =
+    "<!-- avoid-ai-writing:ignore-start -->\n" +
+    "Ignored comprehensive ecosystem.\n" +
+    "<!-- avoid-ai-writing:ignore-end -->\n" +
+    FLAGGED_SENTENCE;
+  const ignoreResult = AIDetector.analyzeText(withIgnoreRegion, { contextMode: "general" });
+  const mappedIgnore = mapHighlightsToOriginalText(
+    ignoreResult.highlight_sentence_for_ai,
+    withIgnoreRegion,
+    { ignoredRegions: 0, maskedQuotes: 0 },
+  );
+  assert.equal(mappedIgnore.length, 1);
+  assert.equal(
+    withIgnoreRegion.slice(mappedIgnore[0].start, mappedIgnore[0].end),
+    FLAGGED_SENTENCE,
+  );
+
+  const flaggedWithStraightQuoteEnd =
+    'This comprehensive and robust solution will seamlessly leverage a holistic ecosystem, saying "hello."';
+  const withStraightQuoteEnd = `${flaggedWithStraightQuoteEnd} Another plain sentence follows.`;
+  const quoteResult = AIDetector.analyzeText(withStraightQuoteEnd, { contextMode: "general" });
+  const mappedQuote = mapHighlightsToOriginalText(
+    quoteResult.highlight_sentence_for_ai,
+    withStraightQuoteEnd,
+    { ignoredRegions: 0, maskedQuotes: 0 },
+  );
+  assert.equal(mappedQuote.length, 1);
+  assert.equal(
+    withStraightQuoteEnd.slice(mappedQuote[0].start, mappedQuote[0].end),
+    flaggedWithStraightQuoteEnd,
+  );
+});
+
+// Plain source mode scores YAML front matter, HTML comments and fenced code as
+// prose (detector 3.42.0 masks front matter and comments only in
+// rendered-markdown mode, and code only inside individual checks), so a
+// highlight may cover them. It must not start or end partway through their
+// delimiters, though, or start on the closer of a construct that opened in an
+// earlier, unflagged sentence.
+const MARKUP_FIRST =
+  "This comprehensive and robust solution will seamlessly leverage a holistic ecosystem to facilitate impactful outcomes for everyone involved.";
+const MARKUP_SECOND =
+  "We must delve into the intricate tapestry of synergy to unlock transformative potential across the vibrant landscape.";
+
+test("audit_text highlights do not split front matter, HTML comment or code fence delimiters", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const frontMatter = "---\ntitle: Delve deeper. Leverage synergy.\nauthor: x\n---\n";
+  const leadingComment = "<!-- Delve into synergy. Leverage tapestry. -->\n";
+  const fence = "```\nconst x = 1. y = 2.\n```\n";
+  const cases = [
+    {
+      // The title line is scored and flagged ("Delve", "Leverage"), so the
+      // highlight starts at the opening front matter fence.
+      name: "front matter",
+      text: `${frontMatter}${MARKUP_FIRST} ${MARKUP_SECOND}`,
+      expected: [{ start: 0, end: 315, slice: `${frontMatter}${MARKUP_FIRST} ${MARKUP_SECOND}` }],
+    },
+    {
+      // The detector splits "<!" off as its own sentence and starts the
+      // region at 2; the highlight snaps back to the "<!--" opener.
+      name: "leading HTML comment",
+      text: `${leadingComment}${MARKUP_FIRST} ${MARKUP_SECOND}`,
+      expected: [{ start: 0, end: 306, slice: `${leadingComment}${MARKUP_FIRST} ${MARKUP_SECOND}` }],
+    },
+    {
+      name: "HTML comment between flagged sentences",
+      text: `${MARKUP_FIRST} <!-- note. other note. --> ${MARKUP_SECOND}`,
+      expected: [
+        { start: 0, end: 140, slice: MARKUP_FIRST },
+        { start: 168, end: 285, slice: MARKUP_SECOND },
+      ],
+    },
+    {
+      name: "fenced code block before flagged sentences",
+      text: `${fence}${MARKUP_FIRST} ${MARKUP_SECOND}`,
+      expected: [{ start: 28, end: 286, slice: `${MARKUP_FIRST} ${MARKUP_SECOND}` }],
+    },
+  ];
+
+  for (const context of ["general", "technical"]) {
+    for (const { name, text, expected } of cases) {
+      const result = await client.callTool({ name: "audit_text", arguments: { text, context } });
+      assert.equal(result.isError, undefined, `${context} ${name}`);
+      assert.deepEqual(
+        result.structuredContent.highlights.map(({ start, end }) => ({
+          start,
+          end,
+          slice: text.slice(start, end),
+        })),
+        expected,
+        `${context} ${name}`,
+      );
+    }
+  }
+});
+
+test("mapHighlightsToOriginalText skips ignore markers inside list-item fences as the detector does", () => {
+  // Detector 3.42.0 reads both markers as code inside list-item fences (#481),
+  // so it ignores nothing and scores the first flagged sentence. A mirror
+  // without list-item fences would pair the markers, blank that sentence, and
+  // start the highlight at the second fence's closer.
+  const text =
+    "Plain opening sentence here.\n\n" +
+    "- ```\n  <!-- avoid-ai-writing:ignore-start -->\n    ```\n\n" +
+    `${MARKUP_FIRST}\n\n` +
+    "- ```\n  <!-- avoid-ai-writing:ignore-end -->\n    ```\n\n" +
+    MARKUP_SECOND;
+  const result = AIDetector.analyzeText(text, { contextMode: "general" });
+  assert.equal(result.stats.ignoredRegions, 0);
+  assert.deepEqual(
+    result.highlight_sentence_for_ai.map(({ start, end }) => [start, end]),
+    [[40, 399]],
+  );
+  const mapped = mapHighlightsToOriginalText(result.highlight_sentence_for_ai, text);
+  assert.deepEqual(
+    mapped.map(({ start, end }) => [start, end]),
+    [[38, 399]],
+  );
+  assert.equal(text.slice(38, 399), text.slice(text.indexOf("<!--")));
+});
+
+test("the highlight mirror was checked against the installed detector version", () => {
+  // src/highlights.js mirrors part of the detector's plain-mode preprocessing.
+  // When the detector pin moves, re-check that mirror against the new
+  // release's analyzeText pipeline, then update MIRRORED_DETECTOR_VERSION.
+  // Read by path: a detector `exports` map need not expose package.json.
+  const installed = require("../node_modules/avoid-ai-writing-detector/package.json").version;
+  assert.equal(installed, "3.42.0");
+  assert.equal(MIRRORED_DETECTOR_VERSION, installed);
 });
