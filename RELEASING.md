@@ -65,6 +65,9 @@ that.
 
    The dry-run file list should contain only the runtime source and the intended
    documentation and license files.
+   `server.json` is not in it on purpose: `mcp-publisher` reads it from the
+   checkout, and the registry checks ownership through `mcpName` in the
+   published `package.json`.
 
 ## What merging does
 
