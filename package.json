@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "avoid-ai-writing-detector": "3.42.0",
+    "avoid-ai-writing-detector": "3.43.0",
     "zod": "^4.6.7"
   },
   "keywords": [
