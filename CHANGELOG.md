@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- Pin `avoid-ai-writing-detector` 3.43.0 (was 3.42.0). Scores and findings
+  follow that detector release, so they can differ from 0.3.0 on the same text.
+  `audit_text` highlights follow its updated reading of code fences in list
+  items, code spans that wrap across lines, and ignore markers near them.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

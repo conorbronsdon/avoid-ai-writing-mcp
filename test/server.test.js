@@ -639,7 +639,7 @@ test("mapHighlightsToOriginalText does not gate ignore or quote masking on detec
 });
 
 // Plain source mode scores YAML front matter, HTML comments and fenced code as
-// prose (detector 3.42.0 masks front matter and comments only in
+// prose (detector 3.43.0 masks front matter and comments only in
 // rendered-markdown mode, and code only inside individual checks), so a
 // highlight may cover them. It must not start or end partway through their
 // delimiters, though, or start on the closer of a construct that opened in an
@@ -704,7 +704,7 @@ test("audit_text highlights do not split front matter, HTML comment or code fenc
 });
 
 test("mapHighlightsToOriginalText skips ignore markers inside list-item fences as the detector does", () => {
-  // Detector 3.42.0 reads both markers as code inside list-item fences (#481),
+  // The detector reads both markers as code inside list-item fences (#481),
   // so it ignores nothing and scores the first flagged sentence. A mirror
   // without list-item fences would pair the markers, blank that sentence, and
   // start the highlight at the second fence's closer.
@@ -728,12 +728,35 @@ test("mapHighlightsToOriginalText skips ignore markers inside list-item fences a
   assert.equal(text.slice(38, 399), text.slice(text.indexOf("<!--")));
 });
 
+test("mapHighlightsToOriginalText reads list-item fences after a heading and with CRLF line endings", () => {
+  // Detector 3.43.0 accepts both shapes, so the ignore markers inside the
+  // fences are code and the first flagged sentence is scored. A mirror that
+  // refuses either shape would blank that sentence and start the highlight late.
+  const fenced = (kind) => `- \`\`\`\n  <!-- avoid-ai-writing:ignore-${kind} -->\n    \`\`\`\n\n`;
+  const afterHeading =
+    `Plain opening sentence here.\n\n# Example\n${fenced("start")}${MARKUP_FIRST}\n\n` +
+    `# Example\n${fenced("end")}${MARKUP_SECOND}`;
+  const crlf = (
+    `Plain opening sentence here.\n\n${fenced("start")}${MARKUP_FIRST}\n\n` +
+    `${fenced("end")}${MARKUP_SECOND}`
+  ).replaceAll("\n", "\r\n");
+  for (const text of [afterHeading, crlf]) {
+    const result = AIDetector.analyzeText(text, { contextMode: "general" });
+    assert.equal(result.stats.ignoredRegions, 0);
+    const mapped = mapHighlightsToOriginalText(result.highlight_sentence_for_ai, text);
+    assert.deepEqual(
+      mapped.map(({ start, end }) => text.slice(start, end)),
+      [text.slice(text.indexOf("<!--"))],
+    );
+  }
+});
+
 test("the highlight mirror was checked against the installed detector version", () => {
   // src/highlights.js mirrors part of the detector's plain-mode preprocessing.
   // When the detector pin moves, re-check that mirror against the new
   // release's analyzeText pipeline, then update MIRRORED_DETECTOR_VERSION.
   // Read by path: a detector `exports` map need not expose package.json.
   const installed = require("../node_modules/avoid-ai-writing-detector/package.json").version;
-  assert.equal(installed, "3.42.0");
+  assert.equal(installed, "3.43.0");
   assert.equal(MIRRORED_DETECTOR_VERSION, installed);
 });
