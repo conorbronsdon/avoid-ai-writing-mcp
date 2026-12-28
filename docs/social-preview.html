@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Social preview</title>
+<!-- Sentences and codes come from the DAMAGED fixture in test/server.test.js. -->
+<!-- Render with card.py from https://github.com/conorbronsdon/agent-skills/tree/main/social-preview -->
+<style>
+:root{--bg:#101216;--ink:#f5f4ef;--muted:#a9adb8;--panel:#1a1d24;--accent:#5cc8ff;--bad:#ff7a66;--good:#6fdc9a;
+  --sans:Inter,"Segoe UI","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:640px;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans)}
+.foot{font-size:21px;color:var(--muted)}
+body{display:flex;flex-direction:column;padding:48px 64px 46px}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+h1{font:700 58px/1.05 var(--mono);letter-spacing:-2px}
+.headline{font-size:38px;line-height:1.2;font-weight:600;margin-top:12px}
+.support{font-size:24px;color:var(--muted)}
+.bottom{margin-top:auto;display:flex;justify-content:space-between;align-items:baseline}
+
+table{margin-top:30px;border-collapse:collapse;width:100%;background:var(--panel);border-top:6px solid var(--accent)}
+th{font-size:21px;font-weight:600;color:var(--muted);text-align:left;padding:16px 18px 4px}
+td{font-size:25px;line-height:1.35;padding:17px 18px;white-space:nowrap;vertical-align:middle;border-bottom:1px solid #2b2f39}
+tr:last-child td{border-bottom:0}
+td:last-child{font:22px/1.4 var(--mono);color:var(--accent);white-space:nowrap}
+td.e{color:var(--bad)}
+mark{background:none;color:inherit;border-bottom:4px solid var(--accent)}
+.err mark{border-color:var(--bad)}
+</style></head><body>
+<h1>avoid-ai-writing-mcp</h1>
+<p class="headline">Catch what a rewrite changed by accident</p>
+<table>
+<tr><th>original</th><th>rewritten</th><th>check_rewrite</th></tr>
+<tr><td>The patch <mark>does not fix</mark> the leak.</td><td>The patch <mark>fixes</mark> the leak.</td><td>negation-flipped</td></tr>
+<tr><td>It <mark>may</mark> reduce latency by <mark>about</mark> 40 ms.</td><td>It reduces latency by 40 ms.</td><td>hedge-dropped<br>approximation-dropped</td></tr>
+<tr class="err"><td>See <mark>https://example.com/docs</mark> for details.</td><td>See the docs for details.</td><td class="e">url-missing</td></tr>
+</table>
+<div class="bottom"><p class="foot">Conor Bronsdon &middot; Chain of Thought</p><p class="support">Local MCP server. No network calls, no language model.</p></div>
+</body></html>
