@@ -28,6 +28,10 @@ you turn on [agent feedback](#agent-feedback), which keeps a local log of tool
 names, outcomes and the agent's stated intent, never the text you audit. An
 intent or report is written by the agent, so it can still contain user content.
 
+<a href="https://glama.ai/mcp/servers/conorbronsdon/avoid-ai-writing-mcp">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/conorbronsdon/avoid-ai-writing-mcp/badge" alt="avoid-ai-writing-mcp MCP server" />
+</a>
+
 ## Requirements
 
 - Node.js 20 or newer
