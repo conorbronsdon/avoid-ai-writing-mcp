@@ -224,6 +224,31 @@ test("check_rewrite reports mechanical damage as errors and claim changes as war
   assert.deepEqual(first.structuredContent.truncated, { errors: 0, warnings: 0 });
 });
 
+test("check_rewrite warns when a rewrite adds or strengthens a claim", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const cases = [
+    [
+      "commitment-added",
+      "The store accepts returns within 30 days.",
+      "The store accepts returns within 30 days. We will refund anyone who is unhappy.",
+    ],
+    [
+      "history-added",
+      "The tool sorts invoices by date.",
+      "The tool sorts invoices by date. I spent ten years building tools like this.",
+    ],
+    ["modal-changed", "The cache can cut build times.", "The cache will cut build times."],
+    ["progress-changed", "We are testing the new importer.", "We tested the new importer."],
+  ];
+  for (const [code, original, rewritten] of cases) {
+    const result = await client.callTool({ name: "check_rewrite", arguments: { original, rewritten } });
+    assert.equal(result.structuredContent.ok, true, code);
+    assert.deepEqual(result.structuredContent.warnings.map((warning) => warning.code), [code]);
+  }
+});
+
 test("check_rewrite passes a clean rewrite and scores both sides in the requested context", async (t) => {
   const { client, server } = await connectedPair();
   t.after(async () => Promise.all([client.close(), server.close()]));
@@ -757,6 +782,6 @@ test("the highlight mirror was checked against the installed detector version", 
   // release's analyzeText pipeline, then update MIRRORED_DETECTOR_VERSION.
   // Read by path: a detector `exports` map need not expose package.json.
   const installed = require("../node_modules/avoid-ai-writing-detector/package.json").version;
-  assert.equal(installed, "3.43.0");
+  assert.equal(installed, "3.44.1");
   assert.equal(MIRRORED_DETECTOR_VERSION, installed);
 });
