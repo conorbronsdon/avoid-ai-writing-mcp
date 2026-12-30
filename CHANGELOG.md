@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Text in a script the detector cannot segment (mostly Chinese or Japanese) is
+  now `scorable: false` with `unscored_reason: "unsupported_script"`. It was
+  reported as scorable with a score of 0, which reads as clean.
+- The text copy of each result no longer spends tokens on indentation (25-31%
+  of the audit results measured). `structuredContent` is not affected.
+
+### Added
+
+- `source_mode` on all three tools. `rendered-markdown` leaves YAML front matter
+  and HTML comments out of the score; the default, `plain`, is unchanged.
+- `audit_text` issues carry `start`, an offset into the original text, when the
+  detector reports a position. `statistics` also counts skipped quoted spans
+  and ignore regions.
+- `check_rewrite` reports `unscored_reason` for each side.
+- Server instructions that tell the host how the tools fit together.
+- The detector's 10-word minimum and 10,000-word maximum are documented.
+
 ### Changed
 
 - Pin `avoid-ai-writing-detector` 3.43.0 (was 3.42.0). Scores and findings

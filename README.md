@@ -73,14 +73,26 @@ input to an API.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `text` | string | yes | Text to evaluate locally (maximum 100,000 characters). |
+| `text` | string | yes | English text to evaluate locally (maximum 100,000 characters). |
 | `context` | enum | no | `general` (default), `technical`, `marketing`, or `personal`. |
+| `source_mode` | enum | no | `plain` (default) or `rendered-markdown`. |
 
 `technical` mode reduces noise from patterns that are normal in code-adjacent
 writing. The other modes preserve the detector's context-specific behavior.
 
+Use `rendered-markdown` for Markdown files. It leaves initial YAML front matter
+and HTML comments out of the score; `plain` scores them as prose.
+
+Some text is accepted but not scored: under 10 words, over 10,000 words, or
+mostly Chinese or Japanese script. `scorable` is then false, `unscored_reason`
+says why, and the score of 0 does not mean the text is clean.
+
 `audit_text` returns at most 100 issues and 100 highlighted regions. Its
-`truncated` field reports how many additional items the detector produced.
+`truncated` field reports how many additional items the detector produced. An
+issue's `start` is its offset in your text when the detector reports one, and
+null for vocabulary and whole-document findings. `statistics` also counts what
+was skipped: blockquote lines, quoted spans, and passages between
+`avoid-ai-writing:ignore-start` and `ignore-end` comments.
 
 `check_rewrite` accepts:
 
@@ -89,6 +101,7 @@ writing. The other modes preserve the detector's context-specific behavior.
 | `original` | string | yes | The text as the writer supplied it (maximum 100,000 characters). |
 | `rewritten` | string | yes | The rewritten or edited version (maximum 100,000 characters). |
 | `context` | enum | no | Context for the before and after scores; same values as above. |
+| `source_mode` | enum | no | Source mode for the before and after scores; same values as above. It does not change errors or warnings. |
 
 `ok` is false when there is any error. Warnings are possible changes to verify
 against the source, not findings of fact, and a clean result does not prove the

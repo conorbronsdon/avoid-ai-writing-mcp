@@ -10,19 +10,36 @@ const { version } = require("../package.json");
 const { validate } = require("avoid-ai-writing-detector/detector/validate.js");
 
 const CONTEXT_MODES = ["general", "technical", "marketing", "personal"];
+const SOURCE_MODES = ["plain", "rendered-markdown"];
 const MAX_ISSUES = 100;
 const MAX_HIGHLIGHTS = 100;
 // validate() reports at most one finding per code (about 26 codes), so this cap
 // is a safeguard for the output schema rather than a limit hit in practice.
 const MAX_FINDINGS = 100;
 
+// Sent to the host at initialize. It covers how the tools fit together, which no
+// single tool description can say.
+const INSTRUCTIONS = [
+  "Checks English prose for AI-writing patterns, locally and deterministically.",
+  "To edit a draft: call audit_text, make the edits yourself, then call check_rewrite with the original and your version. Fix every error and check each warning against the source.",
+  "Use score_text when only the number matters.",
+  "For a Markdown file, set source_mode to rendered-markdown so front matter and HTML comments are not scored.",
+  "If scorable is false, the text was not evaluated: a score of 0 then does not mean it is clean.",
+  "Findings are style signals to weigh, not rules and not proof of who wrote the text. Keep wording that is deliberate or accurate.",
+].join(" ");
+
+const sourceModeField = z.enum(SOURCE_MODES).default("plain").describe(
+  "How to read the text. rendered-markdown leaves initial YAML front matter and HTML comments out of the score, so use it for Markdown files; plain (default) scores them as prose.",
+);
+
 const inputSchema = {
   text: z.string().min(1).max(100_000).describe(
-    "Text to evaluate locally. The text is not sent to any network service.",
+    "Text to evaluate locally, in English. Under 10 or over 10,000 words is returned unscored; split longer documents. The text is not sent to any network service.",
   ),
   context: z.enum(CONTEXT_MODES).default("general").describe(
     "Writing context. Technical mode suppresses patterns common in code-adjacent prose; defaults to general.",
   ),
+  source_mode: sourceModeField,
 };
 
 const probabilitiesSchema = z.object({
@@ -33,7 +50,7 @@ const probabilitiesSchema = z.object({
 
 const classificationSchema = z.enum(["UNSCORED", "HUMAN_ONLY", "MIXED", "AI_ONLY"]);
 const confidenceSchema = z.enum(["low", "medium", "high"]);
-const reasonSchema = z.enum(["empty", "too_short", "too_long"]).nullable();
+const reasonSchema = z.enum(["empty", "too_short", "too_long", "unsupported_script"]).nullable();
 
 const scoreOutputSchema = {
   score: z.number().int().min(0).max(100),
@@ -46,6 +63,7 @@ const scoreOutputSchema = {
   word_count: z.number().int().nonnegative(),
   issue_count: z.number().int().nonnegative(),
   context: z.enum(CONTEXT_MODES),
+  source_mode: z.enum(SOURCE_MODES),
 };
 
 const issueSchema = z.object({
@@ -53,6 +71,9 @@ const issueSchema = z.object({
   text: z.string(),
   severity: z.string(),
   suggestion: z.string().nullable(),
+  start: z.number().int().nonnegative().nullable().describe(
+    "UTF-16 code-unit offset of an occurrence in the caller's original input text, or null when the detector reports no position (vocabulary and whole-document findings).",
+  ),
 });
 
 const highlightSchema = z.object({
@@ -77,6 +98,8 @@ const auditOutputSchema = {
     tier3_count: z.number().int().nonnegative(),
     other_pattern_count: z.number().int().nonnegative(),
     quoted_lines_ignored: z.number().int().nonnegative(),
+    quoted_spans_ignored: z.number().int().nonnegative(),
+    ignored_regions: z.number().int().nonnegative(),
     normalization: z.object({
       zero_width: z.number().int().nonnegative(),
       homoglyph: z.number().int().nonnegative(),
@@ -100,6 +123,9 @@ const rewriteInputSchema = {
   context: z.enum(CONTEXT_MODES).default("general").describe(
     "Writing context used for the before and after pattern scores; defaults to general.",
   ),
+  source_mode: sourceModeField.describe(
+    "How to read both texts for the before and after pattern scores: rendered-markdown leaves initial YAML front matter and HTML comments out; defaults to plain. It does not change errors or warnings.",
+  ),
 };
 
 const findingSchema = z.object({
@@ -110,6 +136,7 @@ const findingSchema = z.object({
 const sideSchema = z.object({
   score: z.number().int().min(0).max(100),
   scorable: z.boolean(),
+  unscored_reason: reasonSchema,
   classification: classificationSchema,
   issue_count: z.number().int().nonnegative(),
   word_count: z.number().int().nonnegative(),
@@ -122,6 +149,7 @@ const rewriteOutputSchema = {
   before: sideSchema,
   after: sideSchema,
   context: z.enum(CONTEXT_MODES),
+  source_mode: z.enum(SOURCE_MODES),
   truncated: z.object({
     errors: z.number().int().nonnegative(),
     warnings: z.number().int().nonnegative(),
@@ -136,26 +164,34 @@ const readOnlyAnnotations = {
   openWorldHint: false,
 };
 
+// The detector marks every text it declines to score as UNSCORED. Reading that,
+// rather than the reasons known today, keeps a future kind from being reported
+// as a scored 0.
+function isScorable(result) {
+  return result.document_classification !== "UNSCORED";
+}
+
 function unscoredReason(result) {
   if (result.label === "Empty") return "empty";
   if (result.tooLong || result.label === "Text too long") return "too_long";
   if (result.tooShort || result.label === "Too short") return "too_short";
+  if (result.unsupportedScript) return "unsupported_script";
   return null;
 }
 
 function scoreResult(result, requestedContext) {
-  const reason = unscoredReason(result);
   return {
     score: result.score,
     label: result.label,
-    scorable: reason === null,
-    unscored_reason: reason,
+    scorable: isScorable(result),
+    unscored_reason: unscoredReason(result),
     classification: result.document_classification,
     confidence: result.confidence_category,
     probabilities: result.class_probabilities,
     word_count: result.stats.wordCount ?? 0,
     issue_count: result.issues.length,
     context: result.stats.contextMode ?? requestedContext,
+    source_mode: result.stats.sourceMode,
   };
 }
 
@@ -182,6 +218,7 @@ function auditResult(result, requestedContext, originalText) {
       text: issue.text,
       severity: issue.severity,
       suggestion: suggestionText(issue.suggestion),
+      start: Number.isInteger(issue.index) ? issue.index : null,
     })),
     statistics: {
       tier1_count: result.stats.tier1Count ?? 0,
@@ -189,6 +226,8 @@ function auditResult(result, requestedContext, originalText) {
       tier3_count: result.stats.tier3Count ?? 0,
       other_pattern_count: result.stats.patternCount ?? 0,
       quoted_lines_ignored: result.stats.quotedLines ?? 0,
+      quoted_spans_ignored: result.stats.maskedQuotes ?? 0,
+      ignored_regions: result.stats.ignoredRegions ?? 0,
       normalization: {
         zero_width: normalization.zeroWidth ?? 0,
         homoglyph: normalization.homoglyph ?? 0,
@@ -216,7 +255,8 @@ function auditResult(result, requestedContext, originalText) {
 function sideResult(result) {
   return {
     score: result.score,
-    scorable: unscoredReason(result) === null,
+    scorable: isScorable(result),
+    unscored_reason: unscoredReason(result),
     classification: result.document_classification,
     issue_count: result.issues.length,
     word_count: result.stats.wordCount ?? 0,
@@ -230,10 +270,10 @@ function findings(list) {
 // Pattern scores are computed here, in the requested context, so residual
 // analysis inside validate() is skipped. Preservation errors and claim warnings
 // do not depend on it.
-function rewriteResult(original, rewritten, context) {
+function rewriteResult(original, rewritten, context, sourceMode) {
   const check = validate(original, rewritten, { skipResidual: true });
-  const before = AIDetector.analyzeText(original, { contextMode: context });
-  const after = AIDetector.analyzeText(rewritten, { contextMode: context });
+  const before = AIDetector.analyzeText(original, { contextMode: context, sourceMode });
+  const after = AIDetector.analyzeText(rewritten, { contextMode: context, sourceMode });
   return {
     ok: check.errors.length === 0,
     errors: findings(check.errors),
@@ -241,6 +281,7 @@ function rewriteResult(original, rewritten, context) {
     before: sideResult(before),
     after: sideResult(after),
     context: after.stats.contextMode ?? context,
+    source_mode: after.stats.sourceMode,
     truncated: {
       errors: Math.max(0, check.errors.length - MAX_FINDINGS),
       warnings: Math.max(0, check.warnings.length - MAX_FINDINGS),
@@ -248,9 +289,11 @@ function rewriteResult(original, rewritten, context) {
   };
 }
 
+// The text copy is for hosts that do not read structuredContent. A model reads
+// it, so it is not indented: whitespace was 25-31% of the audit results measured.
 function asToolResult(structuredContent) {
   return {
-    content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify(structuredContent) }],
     structuredContent,
   };
 }
@@ -261,10 +304,10 @@ function asToolResult(structuredContent) {
  *   any tool registers; see agent-feedback.js. This module never imports it.
  */
 export function createServer(options = {}) {
-  const server = new McpServer({
-    name: "avoid-ai-writing-mcp",
-    version,
-  });
+  const server = new McpServer(
+    { name: "avoid-ai-writing-mcp", version },
+    { instructions: INSTRUCTIONS },
+  );
 
   // Before any registration, so every tool gains `intent` when feedback is on.
   options.beforeRegistration?.(server);
@@ -279,8 +322,8 @@ export function createServer(options = {}) {
       outputSchema: scoreOutputSchema,
       annotations: { ...readOnlyAnnotations, title: "Score text for AI-writing patterns" },
     },
-    async ({ text, context }) => {
-      const result = AIDetector.analyzeText(text, { contextMode: context });
+    async ({ text, context, source_mode: sourceMode }) => {
+      const result = AIDetector.analyzeText(text, { contextMode: context, sourceMode });
       return asToolResult(scoreResult(result, context));
     },
   );
@@ -295,8 +338,8 @@ export function createServer(options = {}) {
       outputSchema: auditOutputSchema,
       annotations: { ...readOnlyAnnotations, title: "Audit text for AI-writing patterns" },
     },
-    async ({ text, context }) => {
-      const result = AIDetector.analyzeText(text, { contextMode: context });
+    async ({ text, context, source_mode: sourceMode }) => {
+      const result = AIDetector.analyzeText(text, { contextMode: context, sourceMode });
       return asToolResult(auditResult(result, context, text));
     },
   );
@@ -311,7 +354,8 @@ export function createServer(options = {}) {
       outputSchema: rewriteOutputSchema,
       annotations: { ...readOnlyAnnotations, title: "Check a rewrite against the original" },
     },
-    async ({ original, rewritten, context }) => asToolResult(rewriteResult(original, rewritten, context)),
+    async ({ original, rewritten, context, source_mode: sourceMode }) =>
+      asToolResult(rewriteResult(original, rewritten, context, sourceMode)),
   );
 
   return server;
