@@ -17,9 +17,10 @@ It exposes three read-only tools:
   preservation validator. It reports mechanical damage (code, URLs, paths,
   headings, tables, blockquotes, front matter) as errors and possible claim
   changes (a dropped negation or hedge, an approximate figure made exact,
-  swapped figures, changed units, limits, conditions, or attributions) as
-  warnings, along with changed heading text and a large drop in length, with
-  pattern scores before and after.
+  swapped figures, changed units, limits, conditions, or attributions, an added
+  promise or first-person experience, "can" turned into "will", planned or
+  ongoing work rewritten as finished) as warnings, along with changed heading
+  text and a large drop in length, with pattern scores before and after.
 
 The server makes no network calls and uses no language model. Text stays inside
 the local MCP process. Scores are heuristic writing-pattern signals, not proof

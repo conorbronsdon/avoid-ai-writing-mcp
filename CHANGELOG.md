@@ -6,10 +6,17 @@ All notable changes to this project are documented here.
 
 ### Changed
 
-- Pin `avoid-ai-writing-detector` 3.43.0 (was 3.42.0). Scores and findings
+- Pin `avoid-ai-writing-detector` 3.44.1 (was 3.42.0). Scores and findings
   follow that detector release, so they can differ from 0.3.0 on the same text.
   `audit_text` highlights follow its updated reading of code fences in list
   items, code spans that wrap across lines, and ignore markers near them.
+- `check_rewrite` can return four new warnings from that release: an added
+  first-person promise, added first-person experience, "can" turned into "will",
+  and planned or ongoing work rewritten as finished. None of them sets `ok` to
+  false.
+- A table of contents and Markdown links such as
+  `[add a language](https://github.com/...)` no longer count as hashtag stuffing
+  or unfilled placeholders.
 
 ## [0.3.0] - 2026-12-14
 
