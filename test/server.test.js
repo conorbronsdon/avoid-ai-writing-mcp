@@ -133,6 +133,102 @@ test("short text is returned as unscored rather than a transport error", async (
   assert.equal(result.structuredContent.classification, "UNSCORED");
 });
 
+test("text in an unsupported script is unscored, not a clean zero", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const text = "人工智能正在改变我们的世界，这是一个非常重要的时刻。".repeat(20);
+  for (const name of ["score_text", "audit_text"]) {
+    const { structuredContent } = await client.callTool({ name, arguments: { text } });
+    assert.equal(structuredContent.scorable, false, name);
+    assert.equal(structuredContent.unscored_reason, "unsupported_script", name);
+    assert.equal(structuredContent.classification, "UNSCORED", name);
+  }
+  const checked = await client.callTool({ name: "check_rewrite", arguments: { original: text, rewritten: text } });
+  assert.equal(checked.structuredContent.before.scorable, false);
+  assert.equal(checked.structuredContent.after.unscored_reason, "unsupported_script");
+});
+
+// The input description and the README state this limit; the detector owns it.
+test("the documented 10,000-word limit is the detector's", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const score = async (words) =>
+    (await client.callTool({ name: "score_text", arguments: { text: "word ".repeat(words) } })).structuredContent;
+  assert.equal((await score(10_000)).scorable, true);
+  assert.equal((await score(10_001)).unscored_reason, "too_long");
+});
+
+test("the server sends usage instructions that name only real tools and values", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const instructions = client.getInstructions();
+  const { tools } = await client.listTools();
+  assert.deepEqual(
+    [...new Set(instructions.match(/\b(?:audit|score|check)_\w+/g))].sort(),
+    tools.map(({ name }) => name).sort(),
+  );
+  assert.match(instructions, /source_mode to rendered-markdown/);
+  for (const tool of tools) {
+    assert.deepEqual(tool.inputSchema.properties.source_mode.enum, ["plain", "rendered-markdown"], tool.name);
+  }
+});
+
+test("rendered-markdown leaves front matter and comments out of every score", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const prose = "The cat sat on the mat and we leverage the dog for a while before going back to sleep.";
+  const text = `---\ntitle: A robust, seamless, vibrant tapestry\n---\n<!-- delve into the landscape -->\n\n${prose}\n`;
+  const call = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
+
+  const plain = await call("audit_text", { text });
+  const rendered = await call("audit_text", { text, source_mode: "rendered-markdown" });
+  assert.equal(plain.source_mode, "plain");
+  assert.ok(plain.issues.some((issue) => issue.text === "tapestry"));
+  assert.equal(rendered.source_mode, "rendered-markdown");
+  assert.deepEqual(rendered.issues.map((issue) => issue.text), ["leverage"]);
+  assert.deepEqual(rendered.highlights.map(({ start, end }) => text.slice(start, end)), [prose]);
+
+  const scored = await call("score_text", { text, source_mode: "rendered-markdown" });
+  assert.equal(scored.score, rendered.score);
+  const checked = await call("check_rewrite", { original: text, rewritten: text, source_mode: "rendered-markdown" });
+  assert.equal(checked.source_mode, "rendered-markdown");
+  assert.equal(checked.before.score, rendered.score);
+  assert.equal(checked.after.score, rendered.score);
+});
+
+test("audit_text gives phrase findings an offset into the original text", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const text = "> A quoted line.\r\n\r\nThe market is robust this year. Moreover, experts believe that it will keep growing for some time.";
+  const { structuredContent } = await client.callTool({ name: "audit_text", arguments: { text } });
+  const starts = Object.fromEntries(structuredContent.issues.map((issue) => [issue.text, issue.start]));
+  assert.equal(starts.Moreover, text.indexOf("Moreover"));
+  assert.equal(starts["experts believe"], text.indexOf("experts believe"));
+  assert.equal(starts.robust, null);
+});
+
+test("audit_text counts the quoted spans and ignore regions it skipped", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  const text = [
+    "The memo called the plan \"a robust tapestry\" and then moved on to the budget for next year.",
+    "",
+    "<!-- avoid-ai-writing:ignore-start -->",
+    "We delve into the vibrant landscape.",
+    "<!-- avoid-ai-writing:ignore-end -->",
+  ].join("\n");
+  const { structuredContent } = await client.callTool({ name: "audit_text", arguments: { text } });
+  assert.deepEqual(structuredContent.issues, []);
+  assert.equal(structuredContent.statistics.quoted_spans_ignored, 1);
+  assert.equal(structuredContent.statistics.ignored_regions, 1);
+});
+
 test("Object.prototype names are not findings and keep the output schema valid", async (t) => {
   const { client, server } = await connectedPair();
   t.after(async () => Promise.all([client.close(), server.close()]));
@@ -174,6 +270,7 @@ test("audit_text preserves string suggestions from the detector", async (t) => {
       text: "robust",
       severity: "high",
       suggestion: "strong, reliable, solid",
+      start: null,
     },
   ]);
 });
@@ -275,6 +372,7 @@ test("check_rewrite passes a clean rewrite and scores both sides in the requeste
     assert.deepEqual(checked.structuredContent[side], {
       score: scored.structuredContent.score,
       scorable: scored.structuredContent.scorable,
+      unscored_reason: scored.structuredContent.unscored_reason,
       classification: scored.structuredContent.classification,
       issue_count: scored.structuredContent.issue_count,
       word_count: scored.structuredContent.word_count,
@@ -294,6 +392,7 @@ test("check_rewrite reports a too-short side as unscored, matching score_text", 
   assert.equal(checked.isError, undefined);
   assert.equal(scored.structuredContent.scorable, false);
   assert.equal(checked.structuredContent.after.scorable, false);
+  assert.equal(checked.structuredContent.after.unscored_reason, "too_short");
   assert.equal(checked.structuredContent.after.classification, scored.structuredContent.classification);
   assert.equal(checked.structuredContent.after.score, scored.structuredContent.score);
   assert.ok(checked.structuredContent.warnings.some(({ code }) => code === "large-shrink"));
