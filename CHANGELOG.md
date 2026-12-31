@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Security
+
+- Crafted text could make 0.3.0 run for a very long time, because it pinned a
+  detector release with an exponential-time regular expression. This release
+  pins the fixed detector, 3.44.3. Update if the server reads text you don't
+  control ([GHSA-f5h9-xg5c-f3qp](https://github.com/conorbronsdon/avoid-ai-writing/security/advisories/GHSA-f5h9-xg5c-f3qp)).
+
 ### Fixed
 
 - Text in a script the detector cannot segment (mostly Chinese or Japanese) is
@@ -25,7 +34,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
-- Pin `avoid-ai-writing-detector` 3.44.1 (was 3.42.0). Scores and findings
+- Pin `avoid-ai-writing-detector` 3.44.3 (was 3.42.0). Scores and findings
   follow that detector release, so they can differ from 0.3.0 on the same text.
   `audit_text` highlights follow its updated reading of code fences in list
   items, code spans that wrap across lines, and ignore markers near them.
@@ -36,6 +45,13 @@ All notable changes to this project are documented here.
 - A table of contents and Markdown links such as
   `[add a language](https://github.com/...)` no longer count as hashtag stuffing
   or unfilled placeholders.
+- "Comprehensive income" is no longer flagged as AI vocabulary, and neither is
+  `leverage` in common noun phrases such as "the covenant leverage ratio". A
+  noun with unusual words around it can still be flagged.
+- Chatbot openers such as "Certainly!" are now flagged before a space or at the
+  end of the text.
+- `check_rewrite` reads inline code that wraps onto the next line or holds a
+  backtick.
 
 ## [0.3.0] - 2026-12-14
 

@@ -9,13 +9,13 @@
     "id": "1343143383"
   },
   "websiteUrl": "https://github.com/conorbronsdon/avoid-ai-writing-mcp#readme",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "avoid-ai-writing-mcp",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

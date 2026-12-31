@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import AIDetector from "avoid-ai-writing-detector";
 import { MIRRORED_DETECTOR_VERSION, mapHighlightsToOriginalText } from "../src/highlights.js";
 
@@ -173,6 +175,40 @@ test("the server sends usage instructions that name only real tools and values",
   assert.match(instructions, /source_mode to rendered-markdown/);
   for (const tool of tools) {
     assert.deepEqual(tool.inputSchema.properties.source_mode.enum, ["plain", "rendered-markdown"], tool.name);
+  }
+});
+
+test("the GHSA-f5h9-xg5c-f3qp input returns in bounded time from every tool", () => {
+  // Detectors 3.41.0 to 3.44.2 took about twice as long for each extra "v.".
+  // The detector is synchronous, so a hang would block a timer in this process.
+  // Each tool runs in a child process that is killed at the deadline.
+  const text = `The team met on Monday to review the plan. It is not simply ${"v.".repeat(40)}`;
+  const calls = {
+    score_text: { text },
+    audit_text: { text },
+    check_rewrite: { original: text, rewritten: text },
+  };
+  const script = `
+    import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+    import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+    import { createServer } from "./src/server.js";
+    const [name, args] = process.argv.slice(1);
+    const client = new Client({ name: "bounded-time-test", version: "1.0.0" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const server = createServer();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    const result = await client.callTool({ name, arguments: JSON.parse(args) });
+    await Promise.all([client.close(), server.close()]);
+    process.stdout.write(result.isError ? "error" : "ok");
+  `;
+  for (const [name, args] of Object.entries(calls)) {
+    const run = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script, name, JSON.stringify(args)],
+      { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8", timeout: 15_000, killSignal: "SIGKILL" },
+    );
+    assert.equal(run.error?.code, undefined, `${name} did not return within 15 s`);
+    assert.equal(run.stdout, "ok", `${name}: ${run.stderr}`);
   }
 });
 
@@ -881,6 +917,6 @@ test("the highlight mirror was checked against the installed detector version", 
   // release's analyzeText pipeline, then update MIRRORED_DETECTOR_VERSION.
   // Read by path: a detector `exports` map need not expose package.json.
   const installed = require("../node_modules/avoid-ai-writing-detector/package.json").version;
-  assert.equal(installed, "3.44.1");
+  assert.equal(installed, "3.44.3");
   assert.equal(MIRRORED_DETECTOR_VERSION, installed);
 });

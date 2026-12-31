@@ -3,7 +3,7 @@ import AIDetector from "avoid-ai-writing-detector";
 // Maps the detector's highlight regions to exact UTF-16 code-unit spans in the
 // caller's original text.
 //
-// Detector 3.44.1 already reports highlight offsets in source coordinates
+// Detector 3.44.3 already reports highlight offsets in source coordinates
 // through its own source map, and trims whitespace at both ends of each
 // sentence. audit_text runs it in plain source mode, where
 // buildSentenceRegions still splits sentences on [.!?]+ before a closing
@@ -13,7 +13,7 @@ import AIDetector from "avoid-ai-writing-detector";
 // quote into the returned slice.
 //
 // To trim those boundaries, this file mirrors the plain-mode preprocessing
-// that runs before buildSentenceRegions in detector 3.44.1: maskIgnoreRegions,
+// that runs before buildSentenceRegions in detector 3.44.3: maskIgnoreRegions,
 // stripBlockquotes, maskQuotedSpans and normalizeText (the last one is the
 // detector's own export). Plain mode does not mask front matter, HTML
 // comments or code before sentence splitting (maskRenderedMarkdown runs only
@@ -25,7 +25,7 @@ import AIDetector from "avoid-ai-writing-detector";
 // MIRRORED_DETECTOR_VERSION records the detector release this mirror was last
 // checked against. A test fails when the installed detector differs, so a
 // detector bump has to re-check the mirror before it can land.
-export const MIRRORED_DETECTOR_VERSION = "3.44.1";
+export const MIRRORED_DETECTOR_VERSION = "3.44.3";
 
 const IGNORE_MARKER_PRECHECK_RE = /avoid-ai-writing:ignore-/i;
 const IGNORE_MARKER_LINE_RE =
