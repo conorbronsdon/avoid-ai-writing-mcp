@@ -176,6 +176,27 @@ test("the server sends usage instructions that name only real tools and values",
   }
 });
 
+test("the GHSA-f5h9-xg5c-f3qp input returns in bounded time from every tool", async (t) => {
+  const { client, server } = await connectedPair();
+  t.after(async () => Promise.all([client.close(), server.close()]));
+
+  // Detectors 3.41.0 to 3.44.2 took about twice as long for each extra "v.".
+  // 24 is enough to fail this test on them.
+  const text = `The team met on Monday to review the plan. It is not simply ${"v.".repeat(24)}`;
+  const calls = {
+    score_text: { text },
+    audit_text: { text },
+    check_rewrite: { original: text, rewritten: text },
+  };
+  for (const [name, args] of Object.entries(calls)) {
+    const started = performance.now();
+    const result = await client.callTool({ name, arguments: args });
+    const elapsed = performance.now() - started;
+    assert.equal(result.isError, undefined, name);
+    assert.ok(elapsed < 1000, `${name} took ${elapsed.toFixed(0)}ms`);
+  }
+});
+
 test("rendered-markdown leaves front matter and comments out of every score", async (t) => {
   const { client, server } = await connectedPair();
   t.after(async () => Promise.all([client.close(), server.close()]));
