@@ -45,9 +45,11 @@ All notable changes to this project are documented here.
 - A table of contents and Markdown links such as
   `[add a language](https://github.com/...)` no longer count as hashtag stuffing
   or unfilled placeholders.
-- "Comprehensive income" and `leverage` as a noun are no longer flagged as AI
-  vocabulary. Chatbot openers such as "Certainly!" now are, including before a
-  space or at the end of the text.
+- "Comprehensive income" is no longer flagged as AI vocabulary, and neither is
+  `leverage` in common noun phrases such as "the covenant leverage ratio". A
+  noun with unusual words around it can still be flagged.
+- Chatbot openers such as "Certainly!" are now flagged before a space or at the
+  end of the text.
 - `check_rewrite` reads inline code that wraps onto the next line or holds a
   backtick.
 
