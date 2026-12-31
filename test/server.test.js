@@ -881,6 +881,6 @@ test("the highlight mirror was checked against the installed detector version", 
   // release's analyzeText pipeline, then update MIRRORED_DETECTOR_VERSION.
   // Read by path: a detector `exports` map need not expose package.json.
   const installed = require("../node_modules/avoid-ai-writing-detector/package.json").version;
-  assert.equal(installed, "3.44.1");
+  assert.equal(installed, "3.44.3");
   assert.equal(MIRRORED_DETECTOR_VERSION, installed);
 });

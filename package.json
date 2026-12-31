@@ -1,6 +1,6 @@
 {
   "name": "avoid-ai-writing-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "mcpName": "io.github.conorbronsdon/avoid-ai-writing-mcp",
   "description": "Local, deterministic MCP server for auditing AI-writing patterns.",
   "type": "module",
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "avoid-ai-writing-detector": "3.44.1",
+    "avoid-ai-writing-detector": "3.44.3",
     "zod": "^4.6.7"
   },
   "keywords": [
